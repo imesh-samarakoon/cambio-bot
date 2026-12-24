@@ -1,0 +1,81 @@
+"""The training profiler: its timers leave the code as they found it, its sectioned update is the
+real update, and a whole profile runs end to end (slow)."""
+
+import numpy as np
+import pytest
+import torch
+
+from cambio.agents.base import Agent, RandomAgent
+from cambio.cli import main
+from cambio.game import Game
+from cambio.nn.model import CambioNet, NetConfig
+from cambio.train import profile as P
+from cambio.train.config import TrainConfig
+from cambio.train.ppo import ppo_update
+
+TINY = dict(players=[2, 3], net=NetConfig(d_model=16, layers=1, heads=2), games_per_iter=8,
+            workers=2, epochs=2, minibatch=64, eval_games=2, eval_every=10)
+
+
+def test_timers_restore_what_they_wrap():
+    step, act_batch = Game.step, Agent.act_batch
+    clock = {"x": 0.0, "y": 0.0}
+    with P._timed(clock, Game, "step", "x"), P._timed(clock, RandomAgent, "act_batch", "y"):
+        g, a = Game(P.load_rules(), 2, seed=0), RandomAgent(0)
+        while not g.over:
+            g.step(a.act_batch([g.view(g.actor)], [(0, g.actor)])[0])
+    assert clock["x"] > 0 and clock["y"] > 0
+    assert Game.step is step
+    assert "act_batch" not in vars(RandomAgent)  # inherited: not pinned on the subclass
+    assert RandomAgent.act_batch is act_batch
+
+
+def _batch(cfg: TrainConfig, model: CambioNet) -> dict:
+    out = P.collect(P._tasks(cfg, model, P.random.Random(0))[0])
+    return {k: v for k, v in out.items() if k not in ("n_games", "mean_len")}
+
+
+def test_sectioned_update_is_the_real_update():
+    cfg = TrainConfig(**TINY)
+    torch.manual_seed(0)
+    model = CambioNet(cfg.net).eval()
+    batch = _batch(cfg, model)
+    state = P._cpu_state(model)
+    after = []
+    for fn in (ppo_update, P._update_sections):
+        m = CambioNet(cfg.net)
+        m.load_state_dict(state)
+        opt = torch.optim.AdamW(m.parameters(), lr=cfg.lr)
+        torch.manual_seed(1)  # the minibatch permutation
+        fn(m, opt, batch, cfg, torch.device("cpu"))
+        after.append(P._cpu_state(m))
+    for k in after[0]:
+        np.testing.assert_allclose(after[0][k], after[1][k], rtol=1e-5, atol=1e-6)
+
+
+def test_worker_and_eval_profiles_account_for_their_time():
+    step = Game.step
+    cfg = TrainConfig(**TINY)
+    model = CambioNet(cfg.net).eval()
+    w = P.profile_worker(cfg, model)
+    assert w["decisions"] > 0
+    assert abs(sum(w["sections"].values()) - w["total_s"]) < 1e-6
+    assert all(v >= 0 for v in w["sections"].values())
+    e = P.profile_eval(cfg, model)
+    assert e["decisions"] > 0 and abs(sum(e["sections"].values()) - e["total_s"]) < 1e-6
+    assert Game.step is step
+    from cambio.agents.careful import CarefulAgent
+
+    assert "act_batch" not in vars(CarefulAgent)
+
+
+@pytest.mark.slow
+def test_profile_command(tmp_path, capsys):
+    cfg = tmp_path / "tiny.yml"
+    cfg.write_text("players: [2, 3]\nnet: {d_model: 16, layers: 1, heads: 2}\n"
+                   "games_per_iter: 8\nworkers: 2\nepochs: 1\nminibatch: 64\neval_games: 2\n")
+    main(["profile", "--config", str(cfg), "--iterations", "1", "--devices", "cpu",
+          "--minibatch", "32,64", "--json", str(tmp_path / "p.json")])
+    out = capsys.readouterr().out
+    assert "rollouts, 2 worker processes" in out and "minibatch     32" in out
+    assert "in-training evaluation" in out and (tmp_path / "p.json").exists()

@@ -146,12 +146,14 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
                 pool.append(_cpu_state(model))
                 pool = pool[-cfg.pool_size:]
             if (it + 1) % cfg.eval_every == 0:
+                t3 = time.time()
                 agent = NeuralAgent(model.cpu(), rules.values, discard_counts=cfg.discard_counts,
                                     seed=it)
                 ev = evaluate(agent, eval_opp, rules, games_per_size=cfg.eval_games,
                               memory=cfg.memory[0], opp_memory=cfg.memory[0])
                 model.to(device)
                 rec.update({f"{eval_key}_{k}": round(v, 3) for k, v in ev.as_dict().items()})
+                rec["eval_s"] = round(time.time() - t3, 2)
                 save(model, out / f"ckpt_{it + 1:05d}.pt", iteration=it + 1, stamp=run_stamp)
             if it + 1 in samples_at:
                 seed = same_deal_seed if cfg.sample_same_deal else sample_rng.getrandbits(48)
@@ -160,6 +162,7 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
                 model.to(device)
                 save_game(rec_game, out / "games" / f"gen_{it + 1:05d}.json")
             save(model, out / "latest.pt", iteration=it + 1, stamp=run_stamp)
+            rec["iter_s"] = round(time.time() - t0, 2)
             log.write(json.dumps(rec) + "\n")
             log.flush()
             print(_line(rec), flush=True)
