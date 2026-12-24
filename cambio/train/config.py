@@ -26,6 +26,7 @@ class TrainConfig:
     iterations: int = 500
     games_per_iter: int = 384
     workers: int = 6
+    overlap: bool = True  # workers play the next batch while the learner updates
     # PPO
     lr: float = 3e-4
     epochs: int = 3

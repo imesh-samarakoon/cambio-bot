@@ -8,6 +8,7 @@ win shares seen from the deciding seat (the value target).
 from __future__ import annotations
 
 import random
+import time
 
 import numpy as np
 import torch
@@ -24,6 +25,7 @@ def _init_worker():
 
 
 def collect(task: dict) -> dict:
+    t0 = time.perf_counter()
     cfg = task["cfg"]
     rng = random.Random(task["seed"])
     rules = load_rules(cfg["rules"], **cfg["rules_overrides"])
@@ -51,7 +53,9 @@ def collect(task: dict) -> dict:
         else:
             seats.append([learner] * n)
     play(games, seats)
-    return _to_batch(learner.buffer, games, cfg["gae_lambda"])
+    out = _to_batch(learner.buffer, games, cfg["gae_lambda"])
+    out["play_s"] = np.asarray([time.perf_counter() - t0])
+    return out
 
 
 def _to_batch(buffer: list[dict], games: list[Game], lam: float) -> dict:

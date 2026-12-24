@@ -3,7 +3,8 @@
 Loop: workers play ``games_per_iter`` games with the current weights (``rollout.collect``), the
 learner takes ``epochs`` passes of clipped PPO over the decisions, every ``snapshot_every``
 iterations the weights join the opponent pool, every ``eval_every`` they are scored against a
-field of ``eval_opponent`` (default careful) at every table size. Metrics go to
+field of ``eval_opponent`` (default careful) at every table size. With ``overlap`` the workers
+play the next iteration's games while the learner updates (one update of policy lag). Metrics go to
 ``<out>/metrics.jsonl`` (``vs_<opponent>_rel_n2`` ...), checkpoints beside them.
 """
 
@@ -121,26 +122,36 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
     )
     log = open(out / "metrics.jsonl", "a")  # noqa: SIM115 (closed in finally, with the pool)
     try:
-        for it in range(start_iter, start_iter + cfg.iterations):
-            t0 = time.time()
+        def submit():  # one iteration's games, with the weights the model has now
             weights = _cpu_state(model)
-            per = [cfg.games_per_iter // cfg.workers] * cfg.workers
-            tasks = [{
-                "cfg": task_cfg, "weights": weights, "games": g,
+            return [pool_ex.submit(collect, {
+                "cfg": task_cfg, "weights": weights, "games": cfg.games_per_iter // cfg.workers,
                 "seed": rng.getrandbits(48),
                 "opponent": rng.choice(pool) if pool else None,
-            } for g in per]
-            parts = list(pool_ex.map(collect, tasks))
+            }) for _ in range(cfg.workers)]
+
+        last = start_iter + cfg.iterations - 1
+        pending = None
+        for it in range(start_iter, start_iter + cfg.iterations):
+            t0 = time.time()
+            if pending is None:
+                pending = submit()
+            parts = [f.result() for f in pending]
             batch = {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
+            # overlap: the workers play the next batch with these weights while the learner
+            # updates them (one update of policy lag; PPO's ratio uses the recorded logp)
+            pending = submit() if cfg.overlap and it < last else None
             t1 = time.time()
             stats = ppo_update(model, opt, batch, cfg, device)
             t2 = time.time()
             n_dec = len(batch["action"])
+            play_s = float(batch["play_s"].max())  # the slowest worker's own time
             rec = {
                 "iter": it + 1, "decisions": n_dec, "games": int(batch["n_games"].sum()),
                 "decisions_per_game": float(batch["mean_len"].mean()),
-                "rollout_s": round(t1 - t0, 2), "update_s": round(t2 - t1, 2),
-                "decisions_per_s": round(n_dec / (t1 - t0)), **stats,
+                "rollout_s": round(play_s, 2), "wait_s": round(t1 - t0, 2),
+                "update_s": round(t2 - t1, 2),
+                "decisions_per_s": round(n_dec / max(play_s, 1e-9)), **stats,
             }
             if (it + 1) % cfg.snapshot_every == 0:
                 pool.append(_cpu_state(model))
