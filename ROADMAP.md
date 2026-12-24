@@ -25,29 +25,33 @@ x table size (1.0 = parity), averaged over n = 2..6.
 
 ## Phase 2: training throughput
 
-Measure first, then speed up the slowest part. In the first full run (docs/experiments.md) the
-PPO update took ~70% of the wall time (32 of 45 min) and rollouts ~25% (11 min); the in-training
-evaluation against `careful` adds a few minutes more. So the order is: the update, then the
-evaluation, then simulation, which matters once runs get bigger (more games per iteration,
-search in 3.6, the many runs of Phase 4).
+Measure first, then speed up the slowest part. The profile (2.1, docs/experiments.md) puts an
+iteration at base@500 at 74% PPO update (4.5 s on MPS), 20% rollouts (1.2 s, of which 85% is
+the network's forward pass in the workers and ~11% the engine, views and encoding), 6%
+in-training evaluation. So the order is: the update, then hiding the rollouts behind it, then
+the evaluation; simulation waits until inference is much cheaper.
 
-1. **Profile** a training iteration: rollouts (engine steps, `View` + encoding, inference), the
-   PPO update (per minibatch, MPS vs CPU), and the in-training evaluation. Record the split
-   in docs/experiments.md; it decides what follows.
-2. **Faster PPO update.** The net is small (d=64 x 2 layers), so per-kernel overhead on MPS may
-   dominate: compare CPU vs MPS, minibatch size, epochs, `torch.compile`. Keep only what
-   leaves the learning curve unchanged (same seed, ladder within noise).
-3. **Cheaper in-training evaluation.** Run it in the worker pool, overlapped with the next
-   iteration's rollouts, instead of blocking the learner; or evaluate less often.
-4. **Actor/learner overlap.** Persistent workers with shared-memory weights play the next
-   batch while the learner updates (one iteration of policy lag, corrected by PPO's ratio);
-   larger inference batches. Report decisions/s and GPU/CPU use.
+1. [x] **Profile** a training iteration: rollouts (engine steps, `View` + encoding, inference), the
+   PPO update (per minibatch, MPS vs CPU), and the in-training evaluation. `cambio profile`;
+   `metrics.jsonl` records `eval_s` and `iter_s` (PR #10).
+2. **Faster PPO update.** Measured: the cost is per sample, not per kernel (MPS minibatch time
+   is proportional to its size; MPS 2x CPU; 16,384 collapses on MPS), and backward is 70-80%.
+   Try: fused attention (`nn.TransformerEncoderLayer` takes its slow path in training), half
+   precision on MPS, `torch.compile`, not computing padded tokens (48 slot tokens; a 2-player
+   table uses 16), epochs. Keep only what leaves the learning curve unchanged (same seed,
+   ladder within noise). A cheaper network per sample also speeds rollouts and evaluation.
+3. **Actor/learner overlap.** Persistent workers with shared-memory weights play the next
+   batch while the learner updates (one iteration of policy lag, corrected by PPO's ratio):
+   hides up to the rollouts' 20%. Report decisions/s and GPU/CPU use. (Inference is
+   compute-bound from batch 8 up, so larger inference batches do not help.)
+4. **Cheaper in-training evaluation** (at most 6%): run it in the worker pool, overlapped with
+   the next iteration's rollouts, instead of blocking the learner; or evaluate less often.
 5. **Encode from engine state** straight into numpy buffers (skip the `View` object), proven
-   identical to the `View` encoder by a test.
+   identical to the `View` encoder by a test. (~1% of an iteration now.)
 6. **Native engine.** Port the engine to Rust (PyO3) or Numba behind the same interface; a
    differential test plays both on the same seeds and actions and fails on any difference.
    The Python engine stays the readable reference. Target 10-50x. Worth it once simulation
-   is the bottleneck again.
+   is the bottleneck again (engine steps are 1.5% of rollouts now).
 
 Note: a full-screen app in the foreground slowed rollouts 15x (macOS moves background work to
 the efficiency cores); train with the machine otherwise idle, or measure under the same load.

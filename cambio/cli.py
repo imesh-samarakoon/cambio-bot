@@ -93,6 +93,23 @@ def cmd_train(args):
     train(cfg, resume=args.resume)
 
 
+def cmd_profile(args):
+    import json
+
+    from cambio.train.config import load_config
+    from cambio.train.profile import profile, report
+
+    cfg = load_config(args.config)
+    p = profile(cfg, checkpoint=args.checkpoint, iterations=args.iterations,
+                devices=args.devices.split(","),
+                minibatches=[int(x) for x in args.minibatch.split(",")] if args.minibatch
+                else None, skip_eval=args.no_eval)
+    print(report(p))
+    if args.json:
+        with open(args.json, "w") as f:
+            json.dump(p, f, indent=2)
+
+
 def _checkpoints(run, count: int | None):
     """A run's checkpoints, oldest first; at most ``count``, evenly spaced, ending at the last."""
     from pathlib import Path
@@ -283,6 +300,17 @@ def main(argv=None):
     t.add_argument("--iterations", type=int)
     t.add_argument("--resume")
     t.set_defaults(fn=cmd_train)
+
+    pr = sub.add_parser("profile", help="where a training iteration's time goes")
+    pr.add_argument("--config", default="configs/train/base.yml")
+    pr.add_argument("--checkpoint", help="weights to play with (default: fresh); games get "
+                    "longer as a model learns, so profile a trained one too")
+    pr.add_argument("--iterations", type=int, default=3, help="pool rollouts to average")
+    pr.add_argument("--devices", default="cpu,auto", help="update devices, e.g. cpu,mps")
+    pr.add_argument("--minibatch", help="minibatch sizes to compare, e.g. 1024,4096,16384")
+    pr.add_argument("--no-eval", action="store_true", help="skip the evaluation")
+    pr.add_argument("--json", help="also write the raw numbers here")
+    pr.set_defaults(fn=cmd_profile)
 
     sa = sub.add_parser("sample", help="save a sample game from each checkpoint of a run")
     sa.add_argument("run", help="run directory, e.g. runs/base")
