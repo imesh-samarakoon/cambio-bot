@@ -34,12 +34,11 @@ the evaluation; simulation waits until inference is much cheaper.
 1. [x] **Profile** a training iteration: rollouts (engine steps, `View` + encoding, inference), the
    PPO update (per minibatch, MPS vs CPU), and the in-training evaluation. `cambio profile`;
    `metrics.jsonl` records `eval_s` and `iter_s` (PR #10).
-2. **Faster PPO update.** Measured: the cost is per sample, not per kernel (MPS minibatch time
+2. [x] **Faster PPO update.** Measured: the cost is per sample, not per kernel (MPS minibatch time
    is proportional to its size; MPS 2x CPU; 16,384 collapses on MPS), and backward is 70-80%.
-   Try: fused attention (`nn.TransformerEncoderLayer` takes its slow path in training), half
-   precision on MPS, `torch.compile`, not computing padded tokens (48 slot tokens; a 2-player
-   table uses 16), epochs. Keep only what leaves the learning curve unchanged (same seed,
-   ladder within noise). A cheaper network per sample also speeds rollouts and evaluation.
+   Half precision and `torch.compile` gave nothing; fewer tokens did: the network attends only
+   to card positions, packed (13 of 48 on average). Update 1.9x and rollouts 2.1x faster per
+   decision, a whole run 23 min instead of ~45, same strength (ladder 1215 vs 1212) (PR #11).
 3. **Actor/learner overlap.** Persistent workers with shared-memory weights play the next
    batch while the learner updates (one iteration of policy lag, corrected by PPO's ratio):
    hides up to the rollouts' 20%. Report decisions/s and GPU/CPU use. (Inference is

@@ -11,6 +11,7 @@ from cambio.agents.base import RandomAgent
 from cambio.agents.heuristic import HeuristicAgent
 from cambio.agents.neural import NeuralAgent
 from cambio.env.encode import GLOBAL_DIM, N_TOKENS, SLOT_DIM, encode_batch
+from cambio.env.runner import play
 from cambio.eval.arena import evaluate
 from cambio.game import Game, load_rules
 from cambio.game import actions as A
@@ -106,6 +107,58 @@ def test_checkpoint_round_trip(tmp_path):
     assert ckpt["iteration"] == 3
     for a, b in zip(net.state_dict().values(), net2.state_dict().values(), strict=True):
         assert torch.equal(a, b)
+
+
+def _real_batch(n_games=24, seed=0):
+    """Decisions from whole games of 2..6 players (late positions hold penalty cards)."""
+    torch.manual_seed(seed)
+    net = CambioNet(NetConfig(d_model=16, layers=1, heads=2))
+    agent = NeuralAgent(net, RULES.values, record=True, seed=seed)
+    games = [Game(RULES, 2 + i % 5, seed=seed + i) for i in range(n_games)]
+    play(games, [[agent] * g.n for g in games])
+    return [torch.from_numpy(np.concatenate([b[k] for b in agent.buffer]))
+            for k in ("slots", "glob", "mask", "n")]
+
+
+def test_packing_card_positions_is_the_same_function_as_masking_them():
+    torch.manual_seed(0)
+    net = CambioNet(NetConfig(d_model=32, layers=2, heads=4))
+    batch = _real_batch()
+    out, grads = [], []
+    for pack in (True, False):
+        net.pack = pack
+        net.zero_grad()
+        logits, vlogits, h = net(*batch, return_hidden=True)
+        legal = batch[2]
+        (logits[legal].sum() + torch.log_softmax(vlogits, -1)[:, 0].sum()).backward()
+        out.append((logits.masked_fill(~legal, 0), torch.softmax(vlogits, -1), h))
+        grads.append([p.grad.clone() for p in net.parameters()])
+    from cambio.env.encode import S_OCC
+
+    # hidden states agree where a card is; packing leaves zeros where none is
+    card = torch.cat([torch.ones(len(batch[0]), 1, dtype=torch.bool),
+                      batch[0][..., S_OCC] > 0], dim=1).unsqueeze(-1)
+    out[1] = (*out[1][:2], out[1][2] * card)
+    for a, b in zip(*out, strict=True):
+        torch.testing.assert_close(a, b, rtol=1e-4, atol=1e-5)
+    for a, b in zip(*grads, strict=True):
+        torch.testing.assert_close(a, b, rtol=1e-3, atol=1e-4)  # summation order
+    # and it packs: most positions hold no card
+    assert card.sum(1).float().mean() < 49 / 2, card.sum(1).float().mean()
+
+
+def test_a_checkpoint_from_before_skip_empty_keeps_its_behaviour(tmp_path):
+    net = CambioNet(NetConfig(d_model=32, layers=1, heads=2, skip_empty=False))
+    cfg = net.config_dict()
+    del cfg["skip_empty"]
+    torch.save({"config": cfg, "state": net.state_dict()}, tmp_path / "old.pt")
+    old, _ = load(tmp_path / "old.pt")
+    assert old.cfg.skip_empty is False
+    batch = _real_batch(n_games=5)
+    torch.testing.assert_close(old(*batch), net(*batch))
+    new = CambioNet(NetConfig(d_model=32, layers=1, heads=2))
+    new.load_state_dict(net.state_dict())  # same weights, empty slots now skipped: differs
+    assert not torch.allclose(new(*batch)[1], net(*batch)[1])
 
 
 def test_neural_agent_plays_full_games_with_memory_caps():
