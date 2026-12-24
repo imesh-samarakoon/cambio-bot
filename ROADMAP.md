@@ -18,7 +18,7 @@ x table size (1.0 = parity), averaged over n = 2..6.
 
 ## Phase 1: a measured baseline
 
-1. **First real run.** `configs/train/base.yml` to convergence; write the learning curve and final per-table-size results to `docs/experiments.md`. Plot script for `metrics.jsonl`.
+1. [x] **First real run.** `configs/train/base.yml` to convergence; write the learning curve and final per-table-size results to `docs/experiments.md`. Plot script for `metrics.jsonl` (`cambio plot`). Converged at 2.26 vs the heuristic by iteration ~200-500 (PR #3).
 2. **Rating ladder.** A fixed gauntlet (random, heuristic variants, frozen milestone checkpoints) and a multiplayer rating (TrueSkill or pairwise Elo) for every checkpoint, by table size: `cambio ladder`. Catches "beats the heuristic but lost to last week's model".
 3. **Stronger heuristics.** A careful hand-written player (card counting, opponent tracking, a call threshold that depends on table size). A learned agent that can't beat a good heuristic is a bug, not a result.
 4. **Run metadata.** Every run and checkpoint stamped with git SHA, rules hash and config, so results stay comparable as code changes.

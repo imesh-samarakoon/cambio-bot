@@ -1,4 +1,4 @@
-"""Command line: ``cambio bench | play | eval | train``."""
+"""Command line: ``cambio bench | play | eval | train | sample | review | plot``."""
 
 from __future__ import annotations
 
@@ -141,6 +141,19 @@ def cmd_review(args):
                color=False if args.no_color else None)
 
 
+def cmd_plot(args):
+    from cambio.eval.curves import load_curves, plot
+
+    out = plot(args.runs, out=args.out, window=args.window)
+    for run in args.runs:
+        c = load_curves(run)
+        it, best = c.best()
+        last = c.rel_mean[-1] if c.rel_mean else float("nan")
+        print(f"{c.name}: {c.iters[-1] if c.iters else 0} iterations, vs heuristic "
+              f"last {last:.3f}, best {best:.3f} (iteration {it})")
+    print(f"wrote {out}")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="cambio")
     p.add_argument("--rules", default="standard", help="preset name or YAML path")
@@ -188,6 +201,12 @@ def main(argv=None):
     rv.add_argument("--print", action="store_true", help="print everything, no prompts")
     rv.add_argument("--no-color", action="store_true")
     rv.set_defaults(fn=cmd_review)
+
+    pt = sub.add_parser("plot", help="learning curves from metrics.jsonl (one run or several)")
+    pt.add_argument("runs", nargs="+", help="run directories (or metrics.jsonl files)")
+    pt.add_argument("--out", help="PNG path (default: <first run>/curves.png)")
+    pt.add_argument("--window", type=int, default=10, help="moving-average window, iterations")
+    pt.set_defaults(fn=cmd_plot)
 
     args = p.parse_args(argv)
     random.seed(0)
