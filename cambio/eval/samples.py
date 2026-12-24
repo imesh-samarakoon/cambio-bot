@@ -24,6 +24,7 @@ from cambio.agents.base import Agent
 from cambio.game import Game, Phase, Rules
 from cambio.game import actions as A
 from cambio.game.rules import rules_from_dict, rules_to_dict
+from cambio.stamp import git_commit
 
 FORMAT = 1
 _POWER_NAMES = {
@@ -53,7 +54,7 @@ def record_game(
         steps.append(step)
         g.step(a)
     return {
-        "format": FORMAT, **meta,
+        "format": FORMAT, "commit": git_commit(), **meta,
         "rules": rules_to_dict(rules), "n": n, "seed": seed, "memory": list(memory),
         "agents": [getattr(a, "name", "agent") for a in agents],
         "steps": steps, "scores": g.scores, "shares": g.shares, "caller": g.caller,

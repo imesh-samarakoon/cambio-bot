@@ -22,6 +22,7 @@ make bench     # engine decisions/s on one core
 .venv/bin/cambio train --config configs/train/base.yml [--name X] [--iterations N] [--resume ckpt.pt]
 .venv/bin/cambio review runs/base                          # step through a run's sample games
 .venv/bin/cambio plot runs/base [runs/other ...]           # learning curves -> runs/base/curves.png
+.venv/bin/cambio info runs/base runs/base/latest.pt        # commit, rules hash, config that made it
 .venv/bin/cambio sample runs/base [--same-deal]             # sample games from its checkpoints
 .venv/bin/cambio --rule snap_others=true eval ...           # any rule override, any command
 ```
@@ -52,6 +53,9 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
 - `train/`: `config.py` (`TrainConfig` from `configs/train/*.yml`), `rollout.py` (worker
   processes play games and compute GAE), `ppo.py` (update, league snapshots, eval, checkpoints
   and `metrics.jsonl` in `runs/<name>/`).
+- `stamp.py`: run metadata: `stamp(rules, config)` (git commit, `-dirty` if uncommitted, rules
+  hash, observation layout, versions) in `runs/<name>/run.json` per start/resume and in every
+  checkpoint; loading warns on other rules, refuses another observation layout.
 - `eval/samples.py`: a game saved as deal + actions (+ the model's top actions and win
   estimates); `replay` rebuilds every state from the seed and words every step. Training saves
   `sample_games` of them at evenly spaced generations into `runs/<name>/games/`.
@@ -77,5 +81,7 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
   same gauntlet: changing `configs/ladder.yml` gets a note in docs/experiments.md.
 - A training-relevant change (rules, encoding, net, PPO) gets an entry in docs/experiments.md
   with the config and the result.
-- Changing the observation encoding or action space invalidates old checkpoints: say so in the PR.
+- Changing the observation encoding or action space invalidates old checkpoints: say so in the PR
+  (`stamp.observation()` makes loading one fail with the commit that can still run it).
+- Train from a clean working tree when the result matters: the stamp says `-dirty` otherwise.
   Changing the engine can make old sample games replay differently; `cambio review` warns.

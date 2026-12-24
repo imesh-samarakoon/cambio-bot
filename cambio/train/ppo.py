@@ -23,6 +23,7 @@ from cambio.eval.arena import evaluate
 from cambio.eval.samples import sample_game, save_game
 from cambio.game import load_rules
 from cambio.nn.model import CambioNet, load, save
+from cambio.stamp import stamp
 from cambio.train.config import TrainConfig
 from cambio.train.rollout import _init_worker, collect
 
@@ -102,6 +103,7 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
         start_iter = ckpt.get("iteration", 0)
     else:
         model = CambioNet(cfg.net)
+    run_stamp = _stamp_run(out, rules, cfg, start_iter, resume)
     model.to(device).eval()
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr)
     pool: list[dict] = []
@@ -148,14 +150,14 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
                               memory=cfg.memory[0], opp_memory=cfg.memory[0])
                 model.to(device)
                 rec.update({f"vs_heuristic_{k}": round(v, 3) for k, v in ev.as_dict().items()})
-                save(model, out / f"ckpt_{it + 1:05d}.pt", iteration=it + 1)
+                save(model, out / f"ckpt_{it + 1:05d}.pt", iteration=it + 1, stamp=run_stamp)
             if it + 1 in samples_at:
                 seed = same_deal_seed if cfg.sample_same_deal else sample_rng.getrandbits(48)
                 rec_game = sample_game(model.cpu(), rules, cfg.players, cfg.memory, seed,
                                        generation=it + 1, discard_counts=cfg.discard_counts)
                 model.to(device)
                 save_game(rec_game, out / "games" / f"gen_{it + 1:05d}.json")
-            save(model, out / "latest.pt", iteration=it + 1)
+            save(model, out / "latest.pt", iteration=it + 1, stamp=run_stamp)
             log.write(json.dumps(rec) + "\n")
             log.flush()
             print(_line(rec), flush=True)
@@ -163,6 +165,17 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
         log.close()
         pool_ex.shutdown(cancel_futures=True)
     return model
+
+
+def _stamp_run(out, rules, cfg: TrainConfig, start_iter: int, resume: str | None) -> dict:
+    """Append this start's stamp to ``run.json`` (a resumed run gets one per start, since the
+    code may have changed in between) and return it, for the checkpoints."""
+    s = stamp(rules, json.loads(json.dumps(cfg.as_dict(), default=str)),
+              start_iteration=start_iter, resumed_from=str(resume) if resume else None)
+    path = out / "run.json"
+    runs = json.loads(path.read_text())["stamps"] if path.exists() else []
+    path.write_text(json.dumps({"stamps": [*runs, s]}, indent=2))
+    return s
 
 
 def _line(rec: dict) -> str:

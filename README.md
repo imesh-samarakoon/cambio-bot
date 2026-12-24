@@ -19,6 +19,7 @@ make check                                        # lint + tests
 .venv/bin/cambio ladder runs/my-run                # every checkpoint rated against a fixed gauntlet
 .venv/bin/cambio review runs/my-run                # watch how its play evolved, turn by turn
 .venv/bin/cambio plot runs/my-run                  # learning curves (runs/my-run/curves.png)
+.venv/bin/cambio info runs/my-run/latest.pt        # the commit, rules and config that made it
 ```
 
 **Watching it learn.** Every run saves one self-play game at each of 10 evenly spaced generations
