@@ -109,7 +109,14 @@ def plot(runs: list[str | Path], out: str | Path | None = None, window: int = 10
         for n, color in zip(SIZES, SIZE_COLORS, strict=True):
             if n in c.rel:
                 win.plot(c.eval_iter, c.rel[n], color=color, lw=1.2, label=f"{n} players")
-                win.annotate(f"{n}p", (c.eval_iter[-1], c.rel[n][-1]), xytext=(4, 0),
+        # end labels, skipping any that would overlap one already placed (the legend has all)
+        ends = sorted((c.rel[n][-1], n) for n in c.rel if c.rel[n])
+        span = max((max(v) for v in c.rel.values() if v), default=1) or 1
+        placed: list[float] = []
+        for y, n in ends:
+            if all(abs(y - p) > 0.05 * span for p in placed):
+                placed.append(y)
+                win.annotate(f"{n}p", (c.eval_iter[-1], y), xytext=(4, 0),
                              textcoords="offset points", va="center", color=INK_2, fontsize=8)
         win.plot(c.eval_iter, c.rel_mean, color=INK, lw=2, label="mean")
         win.set_title(f"{c.name}: relative win rate vs {c.opponent}, by table size", loc="left")

@@ -5,6 +5,61 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-24 · base retrained: the network sees the king's card; scored against careful
+
+- **Commit:** `2a33d61` (stamped: `cambio info runs/base`). **Config:** `configs/train/base.yml`
+  unchanged except in-training evaluation now plays a `careful` field (`eval_opponent`).
+  **What changed:** slot tokens mark the opponent card a black king showed (`S_LOOK`), so at the
+  swap decision the network knows both cards. Every earlier checkpoint is invalid; the old run
+  is kept as `runs/base-v1` (load it from commit `bb628c0`).
+- **Time:** ~70 min, of which ~22 min at 1/15 speed while a full-screen game had the machine
+  (iterations 1-45: under 1,000 decisions/s; 14,000/s once it closed). Otherwise as before.
+- **Learning curve** (in-training, 120 games per size vs a careful field):
+
+  ![base (retrained) learning curves](img/base2-curves.png)
+
+- **Same seeds as base-v1, 2,000 games per size** (relative win rate):
+
+  | matchup | n=2 | n=3 | n=4 | n=5 | n=6 | mean | base-v1 mean |
+  |---|---|---|---|---|---|---|---|
+  | vs heuristic field | 1.46 | 1.94 | 2.32 | 2.77 | 3.01 | **2.30** | 2.26 |
+  | vs careful field | 1.07 | 1.18 | 1.14 | 1.16 | 1.23 | **1.15** | 1.14 |
+  | careful in its field | 0.93 | 0.92 | 0.86 | 0.85 | 0.82 | 0.88 | 0.89 |
+  | vs random field | 1.87 | 2.64 | 3.55 | 4.34 | 5.15 | **3.51** | 3.50 |
+
+  Checkpoints vs a careful field: 200: 0.93, 300: 1.03, 400: 1.09, 500: 1.15.
+- **Ladder** (`runs/base/ladder.json`; the milestones base-100/200/500 now name this run's files,
+  so the gauntlet changed again; random, heuristic and careful are unchanged and careful lands
+  at 1216, as before): base@50: 1004, 100: 1148, 150: 1157, 200: 1167, 250: 1193, 300: 1189,
+  350: 1205, 400: 1210, 450: 1200, **500: 1212** (± 5; base-v1@500 was 1214).
+- **King decisions** (base@500 in one seat vs careful, n = 2, 4, 6, 4,500 games; base-v1 run
+  from its own commit on the same deals):
+
+  | the card it looked at is ... than its own | decisions | new: swapped | base-v1: swapped |
+  |---|---|---|---|
+  | lower | 520 | 100% | 98% |
+  | equal | 74 | 100% | 99% |
+  | higher | 245 | **99%** | 99% |
+
+  The network now has the information but has not learned to use it: it swaps almost always,
+  even for a higher card. Overriding only that decision (swap only for a lower card) gains
+  **+0.014** against a careful field (1.161 -> 1.175, 3,000 games per size, same deals): the
+  mistake is real but small, so its learning signal is weak, which is why PPO has not fixed it.
+- **Reading:**
+  - Same strength as base-v1 overall (ladder 1212 vs 1214, every field within ±0.04), except
+    heads-up against careful: **1.07 vs 0.98** (± 0.02), its first clear win at that size.
+    Not attributable to the encoding: king decisions did not change, so it is more likely this
+    run's trajectory. A second seed would tell (Phase 3).
+  - It reaches strength faster early (base@50: 1004 vs 896; base@100: 1148 vs 1083), also
+    possibly the trajectory.
+  - **Not converged against careful.** The curve against the heuristic looked flat from
+    iteration 200; against careful, the 2,000-game numbers keep rising (0.93 -> 1.03 -> 1.09 ->
+    1.15 from 200 to 500), while the ladder moves only 1205 -> 1212 after 350. A longer run
+    is worth trying; the careful field is the more sensitive gauge.
+  - The king's swap is a decision PPO undervalues: rare and cheap. Candidates for Phase 3:
+    more iterations, a bigger network, or decision-time search (3.6), which would get it right
+    by looking ahead.
+
 ## 2026-12-24 · a careful heuristic (ROADMAP 1.3); the gauntlet gains `careful`
 
 - **What:** `CarefulAgent` (`cambio/agents/careful.py`, `careful` on the command line): card
