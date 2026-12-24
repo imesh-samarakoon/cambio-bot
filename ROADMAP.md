@@ -44,8 +44,9 @@ the evaluation; simulation waits until inference is much cheaper.
    careful); decoupled PPO (trust region from the update's starting weights, truncated
    importance weight) fixed it: 16% faster per decision, ladder 1209 vs 1215, within noise
    (PR #12). Inference is compute-bound from batch 8 up, so larger batches do not help.
-4. **Cheaper in-training evaluation** (at most 6%): run it in the worker pool, overlapped with
-   the next iteration's rollouts, instead of blocking the learner; or evaluate less often.
+4. [x] **Cheaper in-training evaluation.** It runs in the worker pool, one task per table
+   size, queued behind the next rollouts, so it plays while the learner updates: an iteration
+   with an evaluation went from 3.6 s to 2.3 s, the same as one without (PR #13).
 5. **Encode from engine state** straight into numpy buffers (skip the `View` object), proven
    identical to the `View` encoder by a test. (~1% of an iteration now.)
 6. **Native engine.** Port the engine to Rust (PyO3) or Numba behind the same interface; a

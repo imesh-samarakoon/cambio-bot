@@ -1,10 +1,11 @@
 """PPO self-play training with a league of past snapshots.
 
 Loop: workers play ``games_per_iter`` games with the current weights (``rollout.collect``), the
-learner takes ``epochs`` passes of clipped PPO over the decisions, every ``snapshot_every``
+learner takes ``epochs`` passes of decoupled PPO over the decisions, every ``snapshot_every``
 iterations the weights join the opponent pool, every ``eval_every`` they are scored against a
 field of ``eval_opponent`` (default careful) at every table size. With ``overlap`` the workers
-play the next iteration's games while the learner updates (one update of policy lag). Metrics go to
+play the next iteration's games while the learner updates (one update of policy lag); the
+evaluation runs in the worker pool too, queued behind those games. Metrics go to
 ``<out>/metrics.jsonl`` (``vs_<opponent>_rel_n2`` ...), checkpoints beside them.
 """
 
@@ -21,10 +22,10 @@ import torch
 
 from cambio.agents.neural import NeuralAgent
 from cambio.agents.specs import make_agent
-from cambio.eval.arena import evaluate
+from cambio.eval.arena import EvalResult, SizeResult, evaluate
 from cambio.eval.samples import sample_game, save_game
 from cambio.game import load_rules
-from cambio.nn.model import CambioNet, load, save
+from cambio.nn.model import CambioNet, NetConfig, load, save
 from cambio.stamp import stamp
 from cambio.train.config import TrainConfig
 from cambio.train.rollout import _init_worker, collect
@@ -44,6 +45,25 @@ def sample_generations(start: int, iterations: int, k: int) -> set[int]:
         return set()
     step = iterations / min(k, iterations)
     return {start + round(step * (i + 1)) for i in range(min(k, iterations))}
+
+
+EVAL_SIZES = (2, 3, 4, 5, 6)
+
+
+def eval_size(task: dict) -> tuple[SizeResult, float]:
+    """One table size of the in-training evaluation, in a worker: the weights against a field
+    of ``opponent``, as ``evaluate`` scores it. -> (result, seconds it took)."""
+    t0 = time.perf_counter()
+    cfg = task["cfg"]
+    rules = load_rules(cfg["rules"], **cfg["rules_overrides"])
+    net = CambioNet(NetConfig(**cfg["net"]))
+    net.load_state_dict(task["weights"])
+    net.eval()
+    agent = NeuralAgent(net, rules.values, discard_counts=cfg["discard_counts"], seed=task["seed"])
+    opp = make_agent(task["opponent"], rules, seed=task["opp_seed"])
+    ev = evaluate(agent, opp, rules, sizes=(task["n"],), games_per_size=cfg["eval_games"],
+                  memory=cfg["memory"][0], opp_memory=cfg["memory"][0])
+    return ev.by_n[task["n"]], time.perf_counter() - t0
 
 
 def _cpu_state(model) -> dict:
@@ -144,7 +164,6 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
     pool: list[dict] = []
     task_cfg = cfg.as_dict()
     task_cfg["net"] = model.config_dict()
-    eval_opp = make_agent(cfg.eval_opponent, rules, seed=cfg.seed + 1)
     eval_key = "vs_" + cfg.eval_opponent.split(":")[0].replace(".pt", "").replace("/", "_")
     samples_at = sample_generations(start_iter, cfg.iterations, cfg.sample_games)
     sample_rng = random.Random(cfg.seed + 7919)
@@ -163,8 +182,17 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
                 "opponent": rng.choice(pool) if pool else None,
             }) for _ in range(cfg.workers)]
 
+        def write(rec: dict, evals) -> None:
+            if evals is not None:
+                ev = EvalResult({r.n: r for r, _ in (f.result() for f in evals)})
+                rec.update({f"{eval_key}_{k}": round(v, 3) for k, v in ev.as_dict().items()})
+                rec["eval_s"] = round(max(dt for _, dt in (f.result() for f in evals)), 2)
+            log.write(json.dumps(rec) + "\n")
+            log.flush()
+            print(_line(rec), flush=True)
+
         last = start_iter + cfg.iterations - 1
-        pending = None
+        pending = held = None
         for it in range(start_iter, start_iter + cfg.iterations):
             t0 = time.time()
             if pending is None:
@@ -190,15 +218,16 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
                 pool.append(_cpu_state(model))
                 pool = pool[-cfg.pool_size:]
             if (it + 1) % cfg.eval_every == 0:
-                t3 = time.time()
-                agent = NeuralAgent(model.cpu(), rules.values, discard_counts=cfg.discard_counts,
-                                    seed=it)
-                ev = evaluate(agent, eval_opp, rules, games_per_size=cfg.eval_games,
-                              memory=cfg.memory[0], opp_memory=cfg.memory[0])
-                model.to(device)
-                rec.update({f"{eval_key}_{k}": round(v, 3) for k, v in ev.as_dict().items()})
-                rec["eval_s"] = round(time.time() - t3, 2)
+                # scored in the worker pool, one table size per task, queued behind the next
+                # rollouts: it plays while the learner updates. The record waits for it.
+                weights = _cpu_state(model)
+                evals = [pool_ex.submit(eval_size, {
+                    "cfg": task_cfg, "weights": weights, "n": n, "seed": it,
+                    "opponent": cfg.eval_opponent, "opp_seed": cfg.seed + 1,
+                }) for n in EVAL_SIZES]
                 save(model, out / f"ckpt_{it + 1:05d}.pt", iteration=it + 1, stamp=run_stamp)
+            else:
+                evals = None
             if it + 1 in samples_at:
                 seed = same_deal_seed if cfg.sample_same_deal else sample_rng.getrandbits(48)
                 rec_game = sample_game(model.cpu(), rules, cfg.players, cfg.memory, seed,
@@ -207,9 +236,11 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
                 save_game(rec_game, out / "games" / f"gen_{it + 1:05d}.json")
             save(model, out / "latest.pt", iteration=it + 1, stamp=run_stamp)
             rec["iter_s"] = round(time.time() - t0, 2)
-            log.write(json.dumps(rec) + "\n")
-            log.flush()
-            print(_line(rec), flush=True)
+            if held is not None:
+                write(*held)
+            held = (rec, evals)
+        if held is not None:
+            write(*held)
     finally:
         log.close()
         pool_ex.shutdown(cancel_futures=True)
