@@ -18,7 +18,7 @@ powers:
 powers_optional: true
 powers_from_discard_draw: false
 
-allow_draw_discard: true
+allow_draw_discard: false  # you always draw from the deck
 
 snap: true
 snap_match: rank

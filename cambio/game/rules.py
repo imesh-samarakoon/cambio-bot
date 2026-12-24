@@ -44,9 +44,9 @@ class Rules:
     # Powers, by card class, triggered when a card drawn from the deck is discarded
     powers: dict[int, str] = field(default_factory=dict)
     powers_optional: bool = True
-    powers_from_discard_draw: bool = False  # a card taken from the discard pile and re-discarded
+    powers_from_discard_draw: bool = False  # a taken discard re-discarded (allow_draw_discard)
     # Drawing
-    allow_draw_discard: bool = True
+    allow_draw_discard: bool = False  # variant: may you take the top discard instead?
     # Snapping (slamming a matching card onto the discard pile, out of turn)
     snap: bool = True
     snap_match: str = "rank"  # "rank" or "value"

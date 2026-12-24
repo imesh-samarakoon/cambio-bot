@@ -9,6 +9,7 @@ from cambio.game import Game, Phase, cards, load_rules
 from cambio.game import actions as A
 
 RULES = load_rules()
+TAKE = RULES.with_(allow_draw_discard=True)  # the variant where the top discard may be taken
 
 
 def card(rank_name: str, suit: str = "C") -> int:
@@ -64,8 +65,9 @@ def check_invariants(g):
 
 
 @pytest.mark.parametrize("memory", [None, 0, 2, [None, 3, 1, 5]])
-@pytest.mark.parametrize("variant", [{}, {"snap_others": True, "snap_chain": True,
-                                         "snap_prompt": "all", "lock_caller": True},
+@pytest.mark.parametrize("variant", [{}, {"allow_draw_discard": True, "snap_others": True,
+                                         "snap_chain": True, "snap_prompt": "all",
+                                         "lock_caller": True},
                                      {"powers_optional": False, "snap_match": "value"}])
 def test_random_play_keeps_invariants(memory, variant):
     rules = RULES.with_(**variant) if variant else RULES
@@ -110,7 +112,8 @@ def test_deal_and_initial_peek():
         assert sum(c >= 0 for c in g.hands[p]) == 4
         assert set(g.mem[p]) == {(p, 0), (p, 1)}
     assert len(g.discard) == 1
-    assert g.legal_actions() == [A.DRAW_DECK, A.DRAW_DISCARD]  # no Cambio in round one
+    assert g.legal_actions() == [A.DRAW_DECK]  # deck only; no Cambio in round one
+    assert Game(TAKE, 3, seed=3).legal_actions() == [A.DRAW_DECK, A.DRAW_DISCARD]
 
 
 def test_swap_puts_old_card_on_discard_without_power():
@@ -125,7 +128,7 @@ def test_swap_puts_old_card_on_discard_without_power():
 
 
 def test_taking_from_discard_is_public():
-    g = rigged(hands=[[card("5")] * 4, [card("4")] * 4], discard_top=card("A"))
+    g = rigged(hands=[[card("5")] * 4, [card("4")] * 4], discard_top=card("A"), rules=TAKE)
     g.step(A.DRAW_DISCARD)
     assert g.view(1).held == card("A")
     g.step(A.slot_action(0, 3))
@@ -133,7 +136,7 @@ def test_taking_from_discard_is_public():
 
 
 def test_discarding_a_discard_draw_has_no_power():
-    g = rigged(hands=[[card("5")] * 4, [card("4")] * 4], discard_top=card("7"))
+    g = rigged(hands=[[card("5")] * 4, [card("4")] * 4], discard_top=card("7"), rules=TAKE)
     g.step(A.DRAW_DISCARD)
     g.step(A.DISCARD)
     assert g.current == 1 and g.phase == Phase.TURN_START

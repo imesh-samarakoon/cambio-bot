@@ -15,11 +15,11 @@ discard pile.
 **Values.** Red King −1, Joker 0, Ace 1, 2–10 face value, Jack / Queen / Black King 10. Lowest
 total wins.
 
-**A turn.** Draw the top card of the deck or of the discard pile, then either
+**A turn.** Draw the top card of the deck (never from the discard pile), then either
 
 1. **swap** it for one of your face-down cards (the old card goes face up on the discard pile and
    triggers nothing), or
-2. **discard** it. A card drawn from the deck and discarded uses its power, if you want:
+2. **discard** it, using its power if it has one and you want to:
 
 | card        | power                                                                   |
 |-------------|-------------------------------------------------------------------------|
@@ -43,7 +43,6 @@ The written rules leave these open; each is a knob in `Rules` with the default b
 | question | default | knob |
 |---|---|---|
 | Does a red King have a power? | No, only Black Kings | `powers` |
-| A card taken from the discard pile and discarded again: power? | No (else you could replay a power forever) | `powers_from_discard_draw` |
 | Slam on "matching value" or rank? (J and Q are both 10) | Rank: a J matches only a J | `snap_match` |
 | Who slams first when several can? | Random each time (reaction speed is luck) | engine |
 | Are players asked to slam when they don't remember a match? | No: only players who remember a matching card are asked, so nobody gambles blind (much faster to simulate) | `snap_prompt: known` / `all` |
@@ -56,6 +55,9 @@ The written rules leave these open; each is a knob in `Rules` with the default b
 | A game that never ends | scored after 40 turns each | `max_turns_per_player` |
 | Most cards in front of one player | 8 (no penalty card past that) | `max_hand` |
 | Can a power be skipped? | Yes | `powers_optional` |
+
+A variant lets players take the top discard instead of drawing (`allow_draw_discard: true`); a
+taken card is public, and discarding it again uses no power (`powers_from_discard_draw`).
 
 ## Memory: perfect, or capped
 

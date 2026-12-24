@@ -35,4 +35,4 @@ capped player learns a sixth, it must choose what to forget, and that choice is 
 learns. The network has no hidden memory of its own, so the cap is real.
 
 **Strength** is the relative win rate: win share x number of players (1.0 = an equal player; the
-heuristic scores about 3.5 against random), per table size and averaged over 2..6.
+heuristic scores about 3.3 against random), per table size and averaged over 2..6.
