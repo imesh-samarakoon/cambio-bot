@@ -1,0 +1,62 @@
+# CLAUDE.md
+
+Guidance for Claude Code (claude.ai/code) in this repository.
+
+cambio-bot trains neural agents to play the card game Cambio by self-play, at every table size
+from 2 to 6 and under different memory limits, then studies how they play. `ROADMAP.md` is the
+ordered plan (one item per PR); `docs/rules.md` is the rules as implemented, with every
+assumption; `docs/experiments.md` logs each training run's config, commit and result.
+
+## Commands
+
+```bash
+make setup     # .venv + editable install with dev deps
+make test      # all tests in parallel (~10 s); make test-fast skips `slow`
+make lint      # ruff; `ruff check --fix` sorts imports
+make check     # lint + test-fast: run before every PR
+make bench     # engine decisions/s on one core
+.venv/bin/cambio play heuristic random random --seed 3      # print one game
+.venv/bin/cambio eval heuristic random --games 400          # by table size
+.venv/bin/cambio eval runs/base/latest.pt heuristic --memory 5 --opp-memory 5
+.venv/bin/cambio train --config configs/train/base.yml [--name X] [--iterations N] [--resume ckpt.pt]
+.venv/bin/cambio --rule snap_others=true eval ...           # any rule override, any command
+```
+
+Single test: `.venv/bin/python -m pytest tests/test_engine.py::test_name -q`.
+
+## Architecture
+
+**The rules live in one place: `cambio/game/`.** `rules.py` (`Rules`: every variant knob) +
+`presets/*.yml` + `engine.py` (`Game`, the only code that applies rules). Nothing outside
+`cambio/game` encodes a rule; a variant is a preset or an override, never a code change.
+New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions table, a test.
+
+- `game/engine.py`: every decision (including out-of-turn slams and FORGET) is a `step` by
+  `game.actor`; `legal_actions()`; `view(p)` is everything p may know. Seeded `random.Random`
+  only. Memory is exact and per seat, `memory=None` (perfect) or a cap.
+- `game/actions.py`: one fixed action space (6 fixed + `MAX_SEATS x MAX_SLOTS` slot actions);
+  slot actions use seats *relative to the actor*.
+- `env/encode.py`: `View` -> arrays (48 position tokens + a global vector + legal mask). Reads
+  only the View: `test_encoding_sees_only_what_the_player_knows` fails on a leak.
+- `env/runner.py`: `play(games, seats)` runs many games, batching each agent's decisions.
+- `agents/`: `RandomAgent`, `HeuristicAgent` (the yardstick), `NeuralAgent` (optionally records
+  decisions for training).
+- `nn/model.py`: `CambioNet`, transformer over position tokens, pointer policy head, per-seat
+  win-share value head. **Feed-forward on purpose**: no RNN, so the engine's memory cap binds.
+- `train/`: `config.py` (`TrainConfig` from `configs/train/*.yml`), `rollout.py` (worker
+  processes play games and compute GAE), `ppo.py` (update, league snapshots, eval, checkpoints
+  and `metrics.jsonl` in `runs/<name>/`).
+- `eval/arena.py`: `evaluate(candidate, opponent, rules, sizes, ...)`; headline metric is the
+  relative win rate (win share x n, 1.0 = parity), mean over n = 2..6.
+
+## Rules for changes
+
+- The Python engine is the reference: a faster engine (ROADMAP phase 2) must pass a
+  differential test against it on the same seeds and actions.
+- Engine changes keep `test_random_play_keeps_invariants` green (card conservation, exact
+  memory, caps) and add a test for the rule touched.
+- Compare models only through `cambio eval` / the arena on shared seeds; report every table size,
+  not only the mean.
+- A training-relevant change (rules, encoding, net, PPO) gets an entry in docs/experiments.md
+  with the config and the result.
+- Changing the observation encoding or action space invalidates old checkpoints: say so in the PR.

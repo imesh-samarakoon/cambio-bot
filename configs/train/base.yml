@@ -1,0 +1,17 @@
+# Perfect memory, every table size from 2 to 6. Copy and edit for an experiment.
+name: base
+rules: standard
+players: [2, 3, 4, 5, 6]
+memory: [null]          # null = perfect recall; e.g. [5] caps every seat at 5 cards
+net: {d_model: 64, layers: 2, heads: 4}
+iterations: 500
+games_per_iter: 384
+workers: 6
+lr: 0.0003
+epochs: 2
+minibatch: 4096
+entropy: 0.01
+snapshot_every: 10
+league_frac: 0.25
+eval_every: 10
+eval_games: 120
