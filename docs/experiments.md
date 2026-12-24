@@ -5,6 +5,54 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-24 · where a training iteration's time goes (ROADMAP 2.1)
+
+- **Commit:** `5606d93`. **Command:** `cambio profile --checkpoint runs/base/latest.pt
+  --minibatch 1024,4096,16384` (base.yml: 384 games, 6 workers, 2 epochs), and once with fresh
+  weights. M1 Pro (6 performance + 2 efficiency cores), torch 2.16, machine otherwise idle.
+- **Per iteration at base@500** (24,000 decisions; games are 2.6x longer than at the start):
+
+  | part | time | share |
+  |---|---|---|
+  | rollouts, 6 workers | 1.23 s (19,500 decisions/s) | 20% |
+  | PPO update, MPS, minibatch 4096 | 4.54 s | 74% |
+  | in-training evaluation (3.4 s every 10 iterations) | 0.34 s | 6% |
+
+  With fresh weights (9,000 decisions): rollouts 0.51 s, update 1.71 s on MPS: the same split.
+- **Rollouts: the network, not the engine.** One worker's share on one thread (4,000
+  decisions, 0.80 s): forward pass **85%**, encoding 6%, `view` with legal actions 3%, sampling
+  and recording 2%, engine steps **1.5%**, runner, GAE and setup 2%. Simulation (engine, view,
+  encoding) is ~11% of rollouts, ~2% of an iteration. The forward pass is compute-bound: 190 µs
+  per decision on one thread at any batch from 8 to 1,024 (370 µs alone), so larger inference
+  batches would not help. Six workers reach 3.9x one worker.
+- **The update: backward, and not kernel overhead.**
+
+  | device | minibatch 1024 | 4096 | 16384 |
+  |---|---|---|---|
+  | CPU (8 threads) | 8.95 s | 8.40 s | 10.63 s |
+  | MPS | 4.54 s | 4.55 s | **88.6 s** |
+
+  Backward is 70-80% of it on either device, forward and loss 15-30%, the optimizer step,
+  `.item()` reads and the move to the device 1-8% together. On MPS a minibatch takes time in
+  proportion to its size (99 ms for 1,024, 380 ms for 4,096), so the cost is the arithmetic per
+  sample, not per-kernel launches as the roadmap guessed. At 16,384 MPS collapses (22 s per
+  minibatch, likely memory: attention activations for 16,384 x 49 tokens). MPS is the right
+  device, at 4,096 or below.
+- **Evaluation:** 600 games against careful, 32,000 decisions, 3.4 s: the network's own
+  decisions 78% (one process), careful's 6%, engine and view 10%.
+- **What follows** (ROADMAP Phase 2 re-ordered by these numbers):
+  - **2.2, the update (74%)** stays first, with new suspects: the cost is per sample, so the
+    attention path (`nn.TransformerEncoderLayer` takes its slow path in training; fused
+    attention), half precision on MPS, `torch.compile`, and padding: every sample carries 48
+    slot tokens, but a 2-player table uses 16 and the mean table 32.
+  - **Overlapping rollouts with the update** (was 2.4) can hide all of the rollouts' 20%;
+    moved before the evaluation (at most 6%, now 2.4, and it can ride on the same workers).
+  - **Simulation** (2.5 encode from engine state, 2.6 native engine) is ~2% of an iteration:
+    not worth it until inference gets much cheaper. Making the network cheaper per decision
+    speeds rollouts, the update and the evaluation at once.
+  - Training's `metrics.jsonl` now records `eval_s` and `iter_s` beside `rollout_s` and
+    `update_s`, so every run shows the split.
+
 ## 2026-12-24 · base retrained: the network sees the king's card; scored against careful
 
 - **Commit:** `2a33d61` (stamped: `cambio info runs/base`). **Config:** `configs/train/base.yml`
