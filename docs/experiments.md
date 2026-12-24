@@ -5,6 +5,28 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-24 · the in-training evaluation runs in the worker pool (ROADMAP 2.4)
+
+- **What changed:** every `eval_every` iterations the evaluation is five tasks in the worker
+  pool, one per table size (`ppo.eval_size`, the same `evaluate` with the same seeds per
+  size), queued behind the next iteration's rollouts, so it plays while the learner updates.
+  The iteration's record is written when its evaluation arrives (at most one iteration
+  later), so `metrics.jsonl` keeps its format; `eval_s` is now the slowest task's own time.
+  Training itself is unchanged, so no retraining.
+- **Time** (40 iterations resumed from base-overlap-dc@500, against its own last 40):
+
+  | | before | after |
+  |---|---|---|
+  | iteration with an evaluation | 3.64 s | **2.28 s** |
+  | iteration without | 2.46 s | 2.35 s |
+  | the evaluation's own time | 1.3 s (one process) | 0.38 s (five workers) |
+  | per decision, whole iteration | 141 µs | 129 µs |
+
+- **Reading:** the evaluation no longer costs anything. With packing (2.2) and the overlap
+  (2.3), training costs ~130 µs per decision, against base's ~320 (rollouts + update over
+  iterations 46-500, before the evaluation): **2.4x faster**, same strength. What is left is
+  the update itself, ~90% of an iteration.
+
 ## 2026-12-24 · rollouts overlapped with the update, with decoupled PPO (ROADMAP 2.3)
 
 - **Commits:** `afbf7c9` (overlap, run `base-overlap`), `93c3827` (+ decoupled PPO, run

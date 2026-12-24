@@ -175,6 +175,20 @@ def test_heuristic_beats_random_at_every_size():
         assert r.relative > 1.5
 
 
+def test_an_evaluation_task_scores_one_table_size_as_evaluate_does():
+    from cambio.agents.specs import make_agent
+    from cambio.train.ppo import _cpu_state, eval_size
+
+    net = CambioNet(NetConfig(d_model=16, layers=1, heads=2)).eval()
+    cfg = {"rules": "standard", "rules_overrides": {}, "net": net.config_dict(),
+           "discard_counts": True, "eval_games": 6, "memory": [None]}
+    got, seconds = eval_size({"cfg": cfg, "weights": _cpu_state(net), "n": 3, "seed": 5,
+                              "opponent": "heuristic", "opp_seed": 1})
+    want = evaluate(NeuralAgent(net, RULES.values, seed=5), make_agent("heuristic", RULES, 1),
+                    RULES, sizes=(3,), games_per_size=6).by_n[3]
+    assert got == want and seconds > 0
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize("overlap", [True, False])
 def test_training_runs_end_to_end(tmp_path, overlap):
@@ -188,6 +202,10 @@ def test_training_runs_end_to_end(tmp_path, overlap):
     recs = [json.loads(x) for x in (tmp_path / "smoke" / "metrics.jsonl").read_text().splitlines()]
     assert [r["iter"] for r in recs] == [1, 2]
     assert all(r["rollout_s"] > 0 and r["wait_s"] >= 0 and r["decisions"] > 0 for r in recs)
+    # eval_every 2: the last record carries the evaluation, scored in the pool
+    key = "vs_" + cfg.eval_opponent.split(":")[0]
+    assert f"{key}_rel_mean" in recs[1] and recs[1]["eval_s"] > 0
+    assert f"{key}_rel_mean" not in recs[0]
     # every start is stamped, and so is every checkpoint; a resume adds a second stamp
     _, ckpt = load(tmp_path / "smoke" / "latest.pt")
     assert ckpt["stamp"]["config"]["name"] == "smoke" and ckpt["stamp"]["rules_hash"]
