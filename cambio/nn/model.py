@@ -82,6 +82,13 @@ def save(model: CambioNet, path, **extra) -> None:
 
 def load(path, map_location="cpu") -> tuple[CambioNet, dict]:
     ckpt = torch.load(path, map_location=map_location, weights_only=False)
+    from cambio.stamp import observation
+
+    built_for = (ckpt.get("stamp") or {}).get("observation")
+    if built_for and built_for != observation():
+        raise ValueError(f"{path} was built for observation layout {built_for}, the code now "
+                         f"has {observation()}: retrain, or check out commit "
+                         f"{ckpt['stamp']['commit']}")
     model = CambioNet(NetConfig(**ckpt["config"]))
     model.load_state_dict(ckpt["state"])
     model.eval()

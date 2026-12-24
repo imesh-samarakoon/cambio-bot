@@ -2,6 +2,8 @@
 
 One entry per training run that informs a decision: config, commit, what changed, the result
 (from `cambio eval` on shared seeds, every table size), and what it means. Newest first.
+Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
+config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
 ## 2026-12-24 · a careful heuristic (ROADMAP 1.3); the gauntlet gains `careful`
 

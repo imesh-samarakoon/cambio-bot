@@ -1,5 +1,6 @@
 """Encoder, network, agents and arena; a tiny training run end to end (slow)."""
 
+import json
 import random
 
 import numpy as np
@@ -102,3 +103,9 @@ def test_training_runs_end_to_end(tmp_path):
     train(cfg)
     assert (tmp_path / "smoke" / "latest.pt").exists()
     assert (tmp_path / "smoke" / "metrics.jsonl").read_text().count("\n") == 2
+    # every start is stamped, and so is every checkpoint; a resume adds a second stamp
+    _, ckpt = load(tmp_path / "smoke" / "latest.pt")
+    assert ckpt["stamp"]["config"]["name"] == "smoke" and ckpt["stamp"]["rules_hash"]
+    train(cfg, resume=str(tmp_path / "smoke" / "latest.pt"))
+    stamps = json.loads((tmp_path / "smoke" / "run.json").read_text())["stamps"]
+    assert [s["start_iteration"] for s in stamps] == [0, 2]

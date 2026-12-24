@@ -8,6 +8,8 @@ constructor (numbers and true/false are parsed).
 
 from __future__ import annotations
 
+import warnings
+
 from cambio.agents.base import Agent, RandomAgent
 from cambio.agents.careful import CarefulAgent
 from cambio.agents.heuristic import HeuristicAgent
@@ -59,6 +61,9 @@ def make_agent(spec: str, rules: Rules, seed: int = 0) -> Agent:
                          "careful[:k=v,...] | path/to.pt")
     from cambio.agents.neural import NeuralAgent
     from cambio.nn.model import load
+    from cambio.stamp import mismatches
 
-    model, _ = load(name)
+    model, ckpt = load(name)
+    for why in mismatches(ckpt.get("stamp"), rules):
+        warnings.warn(f"{name}: {why}", stacklevel=2)
     return NeuralAgent(model, rules.values, seed=seed, name=name, **kwargs)

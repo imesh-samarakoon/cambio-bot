@@ -1,4 +1,4 @@
-"""Command line: ``cambio bench | play | eval | ladder | train | sample | review | plot``."""
+"""Command line: ``cambio bench | play | eval | ladder | train | sample | review | plot | info``."""
 
 from __future__ import annotations
 
@@ -133,8 +133,10 @@ def cmd_ladder(args):
     if candidates:
         print(f"\nrating {len(candidates)} checkpoint(s), {args.games} games per size each...",
               flush=True)
+    stamps = {}
     for name, ck in candidates:
         agent = make_agent(str(ck), rules, seed=1)
+        stamps[name] = _ckpt_line(ck)
         rows.append((name, L.rate(agent, g, agents, thetas, rules, sizes, args.games, memory=mem)))
         print(f"  {name}: {rows[-1][1].mean:.0f} ± {rows[-1][1].mean_se:.0f}", flush=True)
     if rows:
@@ -148,8 +150,48 @@ def cmd_ladder(args):
     if out is None and len(args.targets) == 1 and Path(args.targets[0]).is_dir():
         out = Path(args.targets[0]) / "ladder.json"
     if out:
-        L.save(out, g, settings, g_ratings, rows)
+        L.save(out, g, settings, g_ratings, rows, rules=rules, candidate_stamps=stamps)
         print(f"wrote {out}")
+
+
+def _ckpt_line(path) -> str:
+    import torch
+
+    from cambio.stamp import describe
+
+    ckpt = torch.load(path, map_location="cpu", weights_only=False)
+    it = ckpt.get("iteration")
+    return (f"iteration {it}, " if it is not None else "") + describe(ckpt.get("stamp"))
+
+
+def cmd_info(args):
+    """What produced a checkpoint or a run: commit, rules, config."""
+    import json
+    from pathlib import Path
+
+    from cambio.stamp import describe, mismatches, rules_hash
+
+    rules = _rules(args)
+    for target in args.targets:
+        path = Path(target)
+        if path.is_dir():
+            run = path / "run.json"
+            if not run.exists():
+                print(f"{path}: no run.json (trained before run metadata existed)")
+                continue
+            for s in json.loads(run.read_text())["stamps"]:
+                print(f"{path}: from iteration {s.get('start_iteration', 0)}: {describe(s)}")
+            continue
+        import torch
+
+        ckpt = torch.load(path, map_location="cpu", weights_only=False)
+        print(f"{path}: {_ckpt_line(path)}")
+        print(f"  net {ckpt['config']}")
+        s = ckpt.get("stamp")
+        if s and args.config:
+            print(json.dumps(s.get("config"), indent=2))
+        for why in mismatches(s, rules):
+            print(f"  note: {why}; the current rules hash to {rules_hash(rules)}")
 
 
 def cmd_sample(args):
@@ -263,6 +305,11 @@ def main(argv=None):
     pt.add_argument("--out", help="PNG path (default: <first run>/curves.png)")
     pt.add_argument("--window", type=int, default=10, help="moving-average window, iterations")
     pt.set_defaults(fn=cmd_plot)
+
+    inf = sub.add_parser("info", help="what produced a checkpoint or run (commit, rules, config)")
+    inf.add_argument("targets", nargs="+", help="checkpoint files and/or run directories")
+    inf.add_argument("--config", action="store_true", help="print the full training config")
+    inf.set_defaults(fn=cmd_info)
 
     args = p.parse_args(argv)
     random.seed(0)

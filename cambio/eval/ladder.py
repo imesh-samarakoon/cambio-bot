@@ -243,9 +243,15 @@ def regressions(rows: list[tuple[str, Rating]], z: float = 2.0) -> list[str]:
 
 
 def save(path: str | Path, gauntlet: Gauntlet, settings: dict, gauntlet_ratings: dict,
-         candidates: list[tuple[str, Rating]]) -> None:
+         candidates: list[tuple[str, Rating]], rules: Rules | None = None,
+         candidate_stamps: dict[str, str] | None = None) -> None:
+    from cambio.stamp import git_commit, rules_hash
+
+    settings = {**settings, "commit": git_commit(),
+                "rules_hash": rules_hash(rules) if rules else None}
     Path(path).write_text(json.dumps({
         "settings": settings,
+        "candidate_stamps": candidate_stamps or {},
         "gauntlet": {"anchor": gauntlet.anchor, "anchor_rating": gauntlet.anchor_rating,
                      "players": dict(zip(gauntlet.names, gauntlet.specs, strict=True))},
         "gauntlet_ratings": {k: v.as_dict() for k, v in gauntlet_ratings.items()},
