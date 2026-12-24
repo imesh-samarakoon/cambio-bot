@@ -36,15 +36,17 @@ Single test: `.venv/bin/python -m pytest tests/test_engine.py::test_name -q`.
 New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions table, a test.
 
 - `game/engine.py`: every decision (including out-of-turn slams and FORGET) is a `step` by
-  `game.actor`; `legal_actions()`; `view(p)` is everything p may know. Seeded `random.Random`
+  `game.actor`; `legal_actions()`; `view(p)` is everything p may know (`View.looked`: the
+  opponent card a king showed, while deciding; not yet encoded for the network). Seeded `random.Random`
   only. Memory is exact and per seat, `memory=None` (perfect) or a cap.
 - `game/actions.py`: one fixed action space (6 fixed + `MAX_SEATS x MAX_SLOTS` slot actions);
   slot actions use seats *relative to the actor*.
 - `env/encode.py`: `View` -> arrays (48 position tokens + a global vector + legal mask). Reads
   only the View: `test_encoding_sees_only_what_the_player_knows` fails on a leak.
 - `env/runner.py`: `play(games, seats)` runs many games, batching each agent's decisions.
-- `agents/`: `RandomAgent`, `HeuristicAgent` (the yardstick), `NeuralAgent` (optionally records
-  decisions for training).
+- `agents/`: `RandomAgent`, `HeuristicAgent` (the simple yardstick), `CarefulAgent`
+  (`careful.py`: card counting, opponent tracking, learns its hand to slam; the strong
+  yardstick), `NeuralAgent` (optionally records decisions for training).
 - `nn/model.py`: `CambioNet`, transformer over position tokens, pointer policy head, per-seat
   win-share value head. **Feed-forward on purpose**: no RNN, so the engine's memory cap binds.
 - `train/`: `config.py` (`TrainConfig` from `configs/train/*.yml`), `rollout.py` (worker

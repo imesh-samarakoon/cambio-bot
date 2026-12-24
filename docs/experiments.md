@@ -3,6 +3,64 @@
 One entry per training run that informs a decision: config, commit, what changed, the result
 (from `cambio eval` on shared seeds, every table size), and what it means. Newest first.
 
+## 2026-12-24 · a careful heuristic (ROADMAP 1.3); the gauntlet gains `careful`
+
+- **What:** `CarefulAgent` (`cambio/agents/careful.py`, `careful` on the command line): card
+  counting, opponent tracking, a call threshold by table size, placements by expected gain,
+  discard-to-slam. Tuned by grid search (`careful:key=value` on `cambio eval`), 800 games per
+  size per point, against a heuristic field and a base@500 field.
+- **How it got strong.** The first version (counting, tracking, tuned calls) reached only
+  **1.6x** the heuristic. Neither call thresholds nor swap margins moved it (±0.05). Comparing
+  behaviour with base@500 at a 4-player table of heuristics found the gap:
+
+  | in one seat vs heuristics, n = 4 | base@500 | careful v1 | heuristic |
+  |---|---|---|---|
+  | cards left at the end | 1.83 | 2.63 | 2.85 |
+  | slams per game | 2.18 | 1.37 | 1.15 |
+  | ... of which on an opponent's discard | 1.53 | 0.91 | |
+  | drawn cards swapped into a *known* slot | 0.64 | 1.33 | |
+
+  The model learns its hand: it puts drawn cards into unknown slots, and every card it knows
+  is a card it can slam when anyone discards a match. Valuing a known card (`know_bonus`, in
+  points added to swapping into an unknown slot) took careful from 1.6 to **2.37**, with a
+  plateau from 6 points up (in effect: while any own card is unknown, swap the drawn card into
+  one, unless discarding it peeks at one). Discard-to-slam and twin slams add about 0.05.
+  Thresholds re-tuned after: call at an estimated total <= 4 (n = 2..4) or <= 3 (n = 5, 6);
+  requiring a lead over the best opponent's estimate never mattered and defaults to 0.
+- **Result, 2,000 games per size on shared seeds** (relative win rate):
+
+  | matchup | n=2 | n=3 | n=4 | n=5 | n=6 | mean |
+  |---|---|---|---|---|---|---|
+  | careful vs heuristic field | 1.52 | 2.05 | 2.34 | 2.84 | 3.19 | **2.39** |
+  | base@500 vs heuristic field | 1.38 | 1.91 | 2.34 | 2.68 | 2.99 | 2.26 |
+  | careful vs random field | 1.94 | 2.83 | 3.77 | 4.72 | 5.62 | **3.78** |
+  | base@500 vs random field | 1.86 | 2.70 | 3.52 | 4.33 | 5.08 | 3.50 |
+  | careful vs base@500 field | 0.96 | 0.92 | 0.83 | 0.85 | 0.86 | 0.89 |
+  | base@500 vs careful field | 0.98 | 1.16 | 1.17 | 1.20 | 1.19 | **1.14** |
+
+- **Ladder with `careful` added to the gauntlet** (this changes the scale: ratings before this
+  entry are not comparable). Gauntlet: random 566, heuristic 1000, call<=4 1002, call<=9 993,
+  **careful 1218** (1151 / 1199 / 1236 / 1250 / 1254 by n), base-100 1083, base-200 1178,
+  base-500 1208 (1136 / 1164 / 1219 / 1266 / 1256). base checkpoints: 50: 896, 100: 1083,
+  150: 1180, 200: 1182, 250: 1202, 300: 1200, 350: 1221, 400: 1216, 450: 1204, 500: 1214.
+- **Reading:**
+  - The careful player beats weak fields harder than the model does, and loses to the model
+    head-to-head at 3-6 players (the model takes 1.14x its share at a table of careful
+    players), level heads-up. The ladder, which averages over mixed tables, puts them level
+    (1218 vs 1208). Strength here is not one number: the model is better at beating good
+    players, careful at punishing bad ones. Report both views.
+  - The learned agent does beat a good heuristic, but narrowly, and not at all heads-up:
+    heads-up is the model's weak spot by every measure so far.
+  - The model rediscovered on its own the rule that mattered most ("know your hand, slam on
+    others' discards"), which the first hand-written player missed. Phase 5's behaviour report
+    should look for more of these.
+  - In-training evaluation still plays the old heuristic (`vs_heuristic_*` in metrics.jsonl);
+    left as is so curves stay comparable. Ladder runs are where `careful` counts.
+- **Engine:** `View.looked`, the opponent card a black king showed, while deciding whether to
+  swap (careful uses it). **The network's encoding does not include it yet**: the model decides
+  a king swap without knowing which card it looked at. Fixing that changes the encoding and
+  invalidates checkpoints; proposed as its own change.
+
 ## 2026-12-24 · the rating ladder, first reading (base)
 
 - **What:** `cambio ladder runs/base` (ROADMAP 1.2) with the gauntlet in `configs/ladder.yml`:

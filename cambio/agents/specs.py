@@ -1,4 +1,5 @@
-"""Agents by name: ``random`` | ``heuristic`` | ``heuristic:call_threshold=4`` | ``ckpt.pt``.
+"""Agents by name: ``random`` | ``heuristic`` | ``careful`` | ``heuristic:call_threshold=4`` |
+``ckpt.pt``.
 
 One place turns a string into an agent, for the CLI, the ladder's gauntlet and anything else
 that names players. ``name:key=value,key=value`` passes keyword arguments to the agent's
@@ -8,6 +9,7 @@ constructor (numbers and true/false are parsed).
 from __future__ import annotations
 
 from cambio.agents.base import Agent, RandomAgent
+from cambio.agents.careful import CarefulAgent
 from cambio.agents.heuristic import HeuristicAgent
 from cambio.game import Rules
 
@@ -47,8 +49,14 @@ def make_agent(spec: str, rules: Rules, seed: int = 0) -> Agent:
         if kwargs:
             agent.name = spec
         return agent
+    if name == "careful":
+        agent = CarefulAgent(rules, **kwargs)
+        if kwargs:
+            agent.name = spec
+        return agent
     if not name.endswith(".pt"):
-        raise ValueError(f"unknown agent {spec!r}: random | heuristic[:k=v,...] | path/to.pt")
+        raise ValueError(f"unknown agent {spec!r}: random | heuristic[:k=v,...] | "
+                         "careful[:k=v,...] | path/to.pt")
     from cambio.agents.neural import NeuralAgent
     from cambio.nn.model import load
 
