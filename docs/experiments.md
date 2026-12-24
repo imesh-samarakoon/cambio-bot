@@ -5,6 +5,50 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-24 · rollouts overlapped with the update, with decoupled PPO (ROADMAP 2.3)
+
+- **Commits:** `afbf7c9` (overlap, run `base-overlap`), `93c3827` (+ decoupled PPO, run
+  `base-overlap-dc`). **Config:** `configs/train/base.yml` unchanged, same seed as base-packed
+  (the reference: same network).
+  **What changed:** the workers play the next iteration's games with the pre-update weights
+  while the learner updates, so the games are one update old. Plain PPO then measures its
+  trust region from weights one update stale. Decoupled PPO (Hilton et al. 2021) measures it
+  from the weights at the start of the update (one extra no-grad pass over the batch), and
+  reweights each advantage by pi_prox / pi_behav, truncated at 1. Without lag it is plain PPO
+  (tested). Both are on by default (`overlap`, `decoupled`).
+- **Plain overlap drifts.** Median KL per update was 3x base-packed's (0.010 vs 0.003; 0.034
+  over iterations 201-300, peaks of 0.19), with clip fraction 2-4x. The curve against careful
+  trailed (0.56 vs 0.61 at 100), and it finished at **1.12** against a careful field (2,000
+  games per size; base-packed 1.15). Not kept.
+- **With decoupled PPO** KL is back to 0.004 (the lag itself: `lag_kl` 0.005 per update), and:
+
+  | | base-packed | base-overlap-dc |
+  |---|---|---|
+  | whole run | 23.0 min | 21.5 min |
+  | per decision: iteration | 169 µs | **142 µs** (-16%) |
+  | per decision: update | 120 µs | 131 µs (the extra pass) |
+  | learner waiting on rollouts | 40 µs | 2 µs |
+
+  The run is only 7% shorter because its games were longer (more decisions). Per decision it
+  is 16% faster: the rollouts are hidden, and the update is ~90% of the iteration now.
+- **Strength, same seeds, 2,000 games per size** (relative win rate):
+
+  | matchup | n=2 | n=3 | n=4 | n=5 | n=6 | mean | base-packed mean |
+  |---|---|---|---|---|---|---|---|
+  | vs heuristic field | 1.47 | 1.93 | 2.28 | 2.78 | 2.98 | **2.29** | 2.29 |
+  | vs careful field | 1.03 | 1.09 | 1.14 | 1.19 | 1.20 | **1.13** | 1.15 |
+  | careful in its field | 0.94 | 0.92 | 0.85 | 0.83 | 0.87 | 0.88 | 0.88 |
+  | vs random field | 1.87 | 2.64 | 3.54 | 4.35 | 5.21 | **3.52** | 3.54 |
+
+  Ladder @500: **1209** ± 5 (base-packed 1215, base 1212); heads-up 1149 ± 12 (1164, 1153).
+  Checkpoints: 50: 993, 100: 1126, 150: 1163, 200: 1178, 250: 1198, 300: 1200, 350: 1208,
+  400: 1203, 450: 1204, 500: 1209.
+- **Reading:** same strength within noise (heads-up against careful 1.03 vs 1.07 is the
+  largest gap, two standard errors on one seed; the ladder's heads-up rating does not
+  confirm it). A modest gain now (16%), but it grows with the rollouts' share: bigger
+  tables, more games per iteration, decision-time search. With the update ~90% of an
+  iteration, the next speed-up has to come from the update itself.
+
 ## 2026-12-24 · the network attends only to card positions: same strength, half the time (ROADMAP 2.2)
 
 - **Commit:** `d301156` (stamped: `cambio info runs/base-packed`). **Config:**

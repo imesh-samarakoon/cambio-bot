@@ -54,8 +54,9 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
   Only card positions attend (`skip_empty`), packed to the longest row: about half the
   arithmetic; checkpoints saved before it load with `skip_empty=False` and play as trained.
 - `train/`: `config.py` (`TrainConfig` from `configs/train/*.yml`), `rollout.py` (worker
-  processes play games and compute GAE), `ppo.py` (update, league snapshots, eval, checkpoints
-  and `metrics.jsonl` in `runs/<name>/`), `profile.py` (`cambio profile`: rollouts, update
+  processes play games and compute GAE), `ppo.py` (decoupled PPO update, league snapshots,
+  eval, checkpoints and `metrics.jsonl` in `runs/<name>/`; the workers play the next batch
+  while the learner updates, one update of lag), `profile.py` (`cambio profile`: rollouts, update
   and evaluation timed by section, by wrapping the real functions, not copies).
 - `stamp.py`: run metadata: `stamp(rules, config)` (git commit, `-dirty` if uncommitted, rules
   hash, observation layout, versions) in `runs/<name>/run.json` per start/resume and in every

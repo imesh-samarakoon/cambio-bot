@@ -39,10 +39,11 @@ the evaluation; simulation waits until inference is much cheaper.
    Half precision and `torch.compile` gave nothing; fewer tokens did: the network attends only
    to card positions, packed (13 of 48 on average). Update 1.9x and rollouts 2.1x faster per
    decision, a whole run 23 min instead of ~45, same strength (ladder 1215 vs 1212) (PR #11).
-3. **Actor/learner overlap.** Persistent workers with shared-memory weights play the next
-   batch while the learner updates (one iteration of policy lag, corrected by PPO's ratio):
-   hides up to the rollouts' 20%. Report decisions/s and GPU/CPU use. (Inference is
-   compute-bound from batch 8 up, so larger inference batches do not help.)
+3. [x] **Actor/learner overlap.** The workers play the next batch while the learner updates
+   (one update of policy lag). Plain PPO drifted under the lag (KL 3x, 1.12 vs 1.15 against
+   careful); decoupled PPO (trust region from the update's starting weights, truncated
+   importance weight) fixed it: 16% faster per decision, ladder 1209 vs 1215, within noise
+   (PR #12). Inference is compute-bound from batch 8 up, so larger batches do not help.
 4. **Cheaper in-training evaluation** (at most 6%): run it in the worker pool, overlapped with
    the next iteration's rollouts, instead of blocking the learner; or evaluate less often.
 5. **Encode from engine state** straight into numpy buffers (skip the `View` object), proven

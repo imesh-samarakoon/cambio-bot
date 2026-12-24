@@ -26,6 +26,7 @@ class TrainConfig:
     iterations: int = 500
     games_per_iter: int = 384
     workers: int = 6
+    overlap: bool = True  # workers play the next batch while the learner updates
     # PPO
     lr: float = 3e-4
     epochs: int = 3
@@ -35,6 +36,10 @@ class TrainConfig:
     value_coef: float = 0.5
     gae_lambda: float = 0.95
     max_grad_norm: float = 1.0
+    # decoupled PPO: clip around the weights at the update's start, reweight the advantage by
+    # pi_prox / pi_behav (truncated); matters with overlap, where the games are one update old
+    decoupled: bool = True
+    max_is_weight: float = 1.0
     # league: past snapshots as opponents
     snapshot_every: int = 10
     pool_size: int = 20

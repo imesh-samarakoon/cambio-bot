@@ -176,15 +176,18 @@ def test_heuristic_beats_random_at_every_size():
 
 
 @pytest.mark.slow
-def test_training_runs_end_to_end(tmp_path):
+@pytest.mark.parametrize("overlap", [True, False])
+def test_training_runs_end_to_end(tmp_path, overlap):
     from cambio.train.config import load_config
     from cambio.train.ppo import train
 
     cfg = load_config("configs/train/smoke.yml", out_dir=str(tmp_path), iterations=2, workers=1,
-                      games_per_iter=8, eval_games=4)
+                      games_per_iter=8, eval_games=4, overlap=overlap)
     train(cfg)
     assert (tmp_path / "smoke" / "latest.pt").exists()
-    assert (tmp_path / "smoke" / "metrics.jsonl").read_text().count("\n") == 2
+    recs = [json.loads(x) for x in (tmp_path / "smoke" / "metrics.jsonl").read_text().splitlines()]
+    assert [r["iter"] for r in recs] == [1, 2]
+    assert all(r["rollout_s"] > 0 and r["wait_s"] >= 0 and r["decisions"] > 0 for r in recs)
     # every start is stamped, and so is every checkpoint; a resume adds a second stamp
     _, ckpt = load(tmp_path / "smoke" / "latest.pt")
     assert ckpt["stamp"]["config"]["name"] == "smoke" and ckpt["stamp"]["rules_hash"]
