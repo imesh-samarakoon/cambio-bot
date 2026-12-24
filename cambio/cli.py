@@ -234,7 +234,7 @@ def cmd_plot(args):
         c = load_curves(run)
         it, best = c.best()
         last = c.rel_mean[-1] if c.rel_mean else float("nan")
-        print(f"{c.name}: {c.iters[-1] if c.iters else 0} iterations, vs heuristic "
+        print(f"{c.name}: {c.iters[-1] if c.iters else 0} iterations, vs {c.opponent} "
               f"last {last:.3f}, best {best:.3f} (iteration {it})")
     print(f"wrote {out}")
 

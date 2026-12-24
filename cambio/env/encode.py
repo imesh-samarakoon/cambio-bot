@@ -23,7 +23,8 @@ _CLS = cards.N_CLASSES + 1  # + "unknown"/"none"
 
 # slot token features
 S_OCC, S_SEAT, S_CLS, S_VAL, S_LOCK, S_SEL, S_PEND = 0, 1, 2, 2 + _CLS, 3 + _CLS, 4 + _CLS, 5 + _CLS
-SLOT_DIM = 6 + _CLS
+S_LOOK = 6 + _CLS  # the opponent card a king showed (KING_DECIDE: swap it with S_SEL's card?)
+SLOT_DIM = 7 + _CLS
 
 # global features
 _G = {}
@@ -71,6 +72,8 @@ def encode_into(
                 row[S_LOCK] = 1
     if v.selected is not None:
         slots[v.selected[0] * A.MAX_SLOTS + v.selected[1], S_SEL] = 1
+    if v.looked is not None:
+        slots[v.looked[0] * A.MAX_SLOTS + v.looked[1], S_LOOK] = 1
     if v.pending is not None:
         (rs, s), c = v.pending
         row = slots[rs * A.MAX_SLOTS + s]

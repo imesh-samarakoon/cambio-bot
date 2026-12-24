@@ -41,7 +41,8 @@ class TrainConfig:
     league_frac: float = 0.25  # share of games where one learner seat faces a snapshot field
     # evaluation
     eval_every: int = 10
-    eval_games: int = 120  # per table size, against the heuristic
+    eval_games: int = 120  # per table size
+    eval_opponent: str = "careful"  # the field it is scored against (metrics: vs_<name>_rel_*)
     # sample games for review (cambio review runs/<name>): one at each of this many evenly
     # spaced generations (iterations); with sample_same_deal every one replays the same deal
     sample_games: int = 10

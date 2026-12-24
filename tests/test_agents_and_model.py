@@ -49,6 +49,35 @@ def test_encoding_sees_only_what_the_player_knows():
             np.testing.assert_array_equal(x, y)
 
 
+def test_king_decision_marks_both_cards_looked_at():
+    from cambio.env.encode import S_LOOK, S_SEL
+    from cambio.game.engine import Phase
+
+    for seed in range(200):
+        g = Game(RULES, 3, seed=seed)
+        rng = random.Random(seed)
+        while not g.over and g.phase != Phase.KING_DECIDE:
+            legal = g.legal_actions()
+            if g.phase == Phase.HOLD and A.DISCARD in legal:
+                g.step(A.DISCARD)  # discard often, so kings get used
+            elif g.phase in (Phase.KING_OWN, Phase.KING_OTHER):
+                g.step(max(legal))  # look, never pass
+            else:
+                g.step(rng.choice([a for a in legal if a != A.CALL_CAMBIO] or legal))
+        if g.over:
+            continue
+        v = g.view(g.actor)
+        slots, *_ = encode_batch([v], RULES.values)
+        sel = v.selected[0] * A.MAX_SLOTS + v.selected[1]
+        look = v.looked[0] * A.MAX_SLOTS + v.looked[1]
+        assert v.looked[0] != 0 and slots[0, sel, S_SEL] == 1 and slots[0, look, S_LOOK] == 1
+        assert slots[0, :, S_LOOK].sum() == 1
+        assert v.selected in v.memory and v.looked in v.memory  # both values are known
+        assert set(v.legal) == {A.PASS, A.CONFIRM}  # and it may decline
+        return
+    raise AssertionError("no game reached a king's decision")
+
+
 def test_shapes_and_legal_mask():
     views = [_midgame(s, n=2 + s % 5).view(_midgame(s, n=2 + s % 5).actor) for s in range(6)]
     slots, glob, mask, n = encode_batch(views, RULES.values)
