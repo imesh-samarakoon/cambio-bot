@@ -1,6 +1,6 @@
 PY := .venv/bin/python
 
-.PHONY: setup test test-fast lint check bench train
+.PHONY: setup test test-fast lint check bench train review
 
 setup:
 	python3 -m venv .venv
@@ -23,3 +23,6 @@ bench:
 
 train:
 	.venv/bin/cambio train --config configs/train/base.yml
+
+review:  # make review RUN=base
+	.venv/bin/cambio review runs/$(RUN)

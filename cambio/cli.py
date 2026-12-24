@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import random
 import time
 
@@ -105,6 +106,41 @@ def cmd_train(args):
     train(cfg, resume=args.resume)
 
 
+def cmd_sample(args):
+    """Sample games from saved checkpoints: one per checkpoint, oldest first."""
+    import re
+    from pathlib import Path
+
+    from cambio.eval.samples import sample_game, save_game
+    from cambio.nn.model import load
+
+    rules = _rules(args)
+    run = Path(args.run)
+    ckpts = sorted(run.glob("ckpt_*.pt"))
+    if args.count and len(ckpts) > args.count:
+        step = len(ckpts) / args.count
+        ckpts = [ckpts[round(step * (i + 1)) - 1] for i in range(args.count)]
+    players = [int(x) for x in args.players.split(",")]
+    rng = random.Random(args.seed)
+    same = rng.getrandbits(48)
+    for ck in ckpts:
+        gen = int(re.findall(r"\d+", ck.stem)[-1])
+        model, _ = load(ck)
+        seed = same if args.same_deal else rng.getrandbits(48)
+        rec = sample_game(model, rules, players, [_mem(args.memory)], seed, generation=gen)
+        save_game(rec, run / "games" / f"gen_{gen:05d}.json")
+        print(f"generation {gen}: {rec['n']} players, {len(rec['steps'])} decisions")
+    print(f"review with: cambio review {run}")
+
+
+def cmd_review(args):
+    from cambio.eval.review import review
+
+    with contextlib.suppress(BrokenPipeError, KeyboardInterrupt, EOFError):
+        review(args.path, interactive=False if args.print else None, game=args.game,
+               color=False if args.no_color else None)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="cambio")
     p.add_argument("--rules", default="standard", help="preset name or YAML path")
@@ -136,6 +172,22 @@ def main(argv=None):
     t.add_argument("--iterations", type=int)
     t.add_argument("--resume")
     t.set_defaults(fn=cmd_train)
+
+    sa = sub.add_parser("sample", help="save a sample game from each checkpoint of a run")
+    sa.add_argument("run", help="run directory, e.g. runs/base")
+    sa.add_argument("--count", type=int, default=10, help="at most this many, evenly spaced")
+    sa.add_argument("--players", default="2,3,4,5,6", help="table sizes to draw from")
+    sa.add_argument("--memory", default=None)
+    sa.add_argument("--same-deal", action="store_true", help="every generation plays one deal")
+    sa.add_argument("--seed", type=int, default=0)
+    sa.set_defaults(fn=cmd_sample)
+
+    rv = sub.add_parser("review", help="step through saved games turn by turn")
+    rv.add_argument("path", help="run directory, its games/ directory, or one game file")
+    rv.add_argument("--game", type=int, help="open this game (number in the list)")
+    rv.add_argument("--print", action="store_true", help="print everything, no prompts")
+    rv.add_argument("--no-color", action="store_true")
+    rv.set_defaults(fn=cmd_review)
 
     args = p.parse_args(argv)
     random.seed(0)

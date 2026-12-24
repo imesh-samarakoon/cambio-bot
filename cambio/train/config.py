@@ -42,6 +42,10 @@ class TrainConfig:
     # evaluation
     eval_every: int = 10
     eval_games: int = 120  # per table size, against the heuristic
+    # sample games for review (cambio review runs/<name>): one at each of this many evenly
+    # spaced generations (iterations); with sample_same_deal every one replays the same deal
+    sample_games: int = 10
+    sample_same_deal: bool = False
     device: str = "auto"  # auto: mps if available, else cuda, else cpu
     out_dir: str = "runs"
 

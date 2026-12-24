@@ -1,4 +1,9 @@
-"""A network as an agent; optionally records every decision it makes, for training."""
+"""A network as an agent; optionally records every decision it makes, for training.
+
+With ``annotate=True`` it also keeps, for its last batch, what it was thinking: the actions it
+weighed most (with probabilities) and its estimate of each seat's chance to win. Saved sample
+games carry these, so a review shows how sure the model was and what else it considered.
+"""
 
 from __future__ import annotations
 
@@ -15,6 +20,7 @@ class NeuralAgent(Agent):
     def __init__(
         self, model: CambioNet, values, greedy: bool = False, record: bool = False,
         discard_counts: bool = True, name: str = "neural", seed: int | None = None,
+        annotate: bool = False,
     ):
         self.model = model
         self.values = values
@@ -23,6 +29,8 @@ class NeuralAgent(Agent):
         self.name = name
         self.gen = torch.Generator().manual_seed(seed if seed is not None else 0)
         self.buffer: list[dict] | None = [] if record else None
+        self.annotate = annotate
+        self.last_info: list[dict] = []
 
     @torch.no_grad()
     def act_batch(self, views: list[View], ctx) -> list[int]:
@@ -33,6 +41,18 @@ class NeuralAgent(Agent):
             acts = logits.argmax(-1)
         else:
             acts = torch.multinomial(torch.softmax(logits, -1), 1, generator=self.gen).squeeze(-1)
+        if self.annotate:
+            probs = torch.softmax(logits, -1)
+            wins = torch.softmax(vlogits, -1)
+            self.last_info = []
+            for i, v in enumerate(views):
+                top = torch.topk(probs[i], k=min(3, len(v.legal)))
+                self.last_info.append({
+                    "chosen_p": round(probs[i, acts[i]].item(), 3),
+                    "top": [[int(a), round(p, 3)] for p, a in
+                            zip(top.values.tolist(), top.indices.tolist(), strict=True)],
+                    "win": [round(x, 3) for x in wins[i, : v.n_players].tolist()],
+                })
         if self.buffer is not None:
             logp = torch.log_softmax(logits, -1).gather(1, acts.unsqueeze(1)).squeeze(1)
             value = torch.softmax(vlogits, -1)[:, 0]
