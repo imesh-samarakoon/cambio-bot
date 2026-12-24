@@ -1,6 +1,6 @@
 """Learning curves from a run's ``metrics.jsonl``: ``cambio plot runs/<name> [runs/<other> ...]``.
 
-One run: four panels, each with one y-axis: the relative win rate against the heuristic at every
+One run: four panels, each with one y-axis: the relative win rate against the eval field at every
 table size (darker = more players) with the mean, game length, policy entropy and value loss.
 Several runs: the same panels, one line per run (the win-rate panel shows each run's mean), for
 comparing experiments. Noisy per-iteration series are smoothed with a trailing moving average;
@@ -25,9 +25,10 @@ INK, INK_2, GRID = "#191919", "#666666", "#e6e6e6"
 @dataclass
 class Curves:
     """A run's metrics as columns. ``eval_iter`` and ``rel[n]`` / ``rel_mean`` hold only the
-    iterations where the model was evaluated against the heuristic."""
+    iterations where the model was evaluated (against a field of ``opponent``)."""
 
     name: str
+    opponent: str  # the eval field (heuristic before ROADMAP 1.4's retrain, careful since)
     iters: list[int]
     length: list[float]  # decisions per game
     entropy: list[float]
@@ -49,17 +50,21 @@ def load_curves(run: str | Path) -> Curves:
     path = run / "metrics.jsonl" if run.is_dir() else run
     name = path.parent.name if path.name == "metrics.jsonl" else path.stem
     recs = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-    evals = [r for r in recs if "vs_heuristic_rel_mean" in r]
+    opp = next((k[3:-9] for r in recs for k in r if k.startswith("vs_")
+                and k.endswith("_rel_mean")), "heuristic")
+    pre = f"vs_{opp}_rel_"
+    evals = [r for r in recs if pre + "mean" in r]
     return Curves(
         name=name,
+        opponent=opp,
         iters=[r["iter"] for r in recs],
         length=[r["decisions_per_game"] for r in recs],
         entropy=[r["entropy"] for r in recs],
         v_loss=[r["v_loss"] for r in recs],
         eval_iter=[r["iter"] for r in evals],
-        rel={n: [r[f"vs_heuristic_rel_n{n}"] for r in evals] for n in SIZES
-             if evals and f"vs_heuristic_rel_n{n}" in evals[0]},
-        rel_mean=[r["vs_heuristic_rel_mean"] for r in evals],
+        rel={n: [r[f"{pre}n{n}"] for r in evals] for n in SIZES
+             if evals and f"{pre}n{n}" in evals[0]},
+        rel_mean=[r[pre + "mean"] for r in evals],
     )
 
 
@@ -107,11 +112,14 @@ def plot(runs: list[str | Path], out: str | Path | None = None, window: int = 10
                 win.annotate(f"{n}p", (c.eval_iter[-1], c.rel[n][-1]), xytext=(4, 0),
                              textcoords="offset points", va="center", color=INK_2, fontsize=8)
         win.plot(c.eval_iter, c.rel_mean, color=INK, lw=2, label="mean")
-        win.set_title(f"{c.name}: relative win rate vs the heuristic, by table size", loc="left")
+        win.set_title(f"{c.name}: relative win rate vs {c.opponent}, by table size", loc="left")
     else:
+        opps = sorted({c.opponent for c in curves})
         for c, color in zip(curves, RUN_COLORS, strict=False):
-            win.plot(c.eval_iter, c.rel_mean, color=color, lw=2, label=c.name)
-        win.set_title("Relative win rate vs the heuristic (mean over table sizes)", loc="left")
+            label = c.name if len(opps) == 1 else f"{c.name} (vs {c.opponent})"
+            win.plot(c.eval_iter, c.rel_mean, color=color, lw=2, label=label)
+        win.set_title(f"Relative win rate vs {' / '.join(opps)} (mean over table sizes)",
+                      loc="left")
     win.set_ylabel("win share × table size")
     win.legend(frameon=False, fontsize=8, loc="lower right")
 

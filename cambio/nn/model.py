@@ -90,6 +90,10 @@ def load(path, map_location="cpu") -> tuple[CambioNet, dict]:
                          f"has {observation()}: retrain, or check out commit "
                          f"{ckpt['stamp']['commit']}")
     model = CambioNet(NetConfig(**ckpt["config"]))
-    model.load_state_dict(ckpt["state"])
+    try:
+        model.load_state_dict(ckpt["state"])
+    except RuntimeError as e:  # unstamped checkpoints from before the layout changed
+        raise ValueError(f"{path} does not fit this code's network (saved before an encoding "
+                         f"change; see docs/experiments.md for the commit): {e}") from None
     model.eval()
     return model, ckpt

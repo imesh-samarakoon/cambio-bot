@@ -2,8 +2,9 @@
 
 Loop: workers play ``games_per_iter`` games with the current weights (``rollout.collect``), the
 learner takes ``epochs`` passes of clipped PPO over the decisions, every ``snapshot_every``
-iterations the weights join the opponent pool, every ``eval_every`` they are scored against the
-heuristic at every table size. Metrics go to ``<out>/metrics.jsonl``, checkpoints beside them.
+iterations the weights join the opponent pool, every ``eval_every`` they are scored against a
+field of ``eval_opponent`` (default careful) at every table size. Metrics go to
+``<out>/metrics.jsonl`` (``vs_<opponent>_rel_n2`` ...), checkpoints beside them.
 """
 
 from __future__ import annotations
@@ -17,8 +18,8 @@ from multiprocessing import get_context
 import numpy as np
 import torch
 
-from cambio.agents.heuristic import HeuristicAgent
 from cambio.agents.neural import NeuralAgent
+from cambio.agents.specs import make_agent
 from cambio.eval.arena import evaluate
 from cambio.eval.samples import sample_game, save_game
 from cambio.game import load_rules
@@ -109,7 +110,8 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
     pool: list[dict] = []
     task_cfg = cfg.as_dict()
     task_cfg["net"] = model.config_dict()
-    heuristic = HeuristicAgent(rules)
+    eval_opp = make_agent(cfg.eval_opponent, rules, seed=cfg.seed + 1)
+    eval_key = "vs_" + cfg.eval_opponent.split(":")[0].replace(".pt", "").replace("/", "_")
     samples_at = sample_generations(start_iter, cfg.iterations, cfg.sample_games)
     sample_rng = random.Random(cfg.seed + 7919)
     same_deal_seed = sample_rng.getrandbits(48)
@@ -146,10 +148,10 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
             if (it + 1) % cfg.eval_every == 0:
                 agent = NeuralAgent(model.cpu(), rules.values, discard_counts=cfg.discard_counts,
                                     seed=it)
-                ev = evaluate(agent, heuristic, rules, games_per_size=cfg.eval_games,
+                ev = evaluate(agent, eval_opp, rules, games_per_size=cfg.eval_games,
                               memory=cfg.memory[0], opp_memory=cfg.memory[0])
                 model.to(device)
-                rec.update({f"vs_heuristic_{k}": round(v, 3) for k, v in ev.as_dict().items()})
+                rec.update({f"{eval_key}_{k}": round(v, 3) for k, v in ev.as_dict().items()})
                 save(model, out / f"ckpt_{it + 1:05d}.pt", iteration=it + 1, stamp=run_stamp)
             if it + 1 in samples_at:
                 seed = same_deal_seed if cfg.sample_same_deal else sample_rng.getrandbits(48)
@@ -182,6 +184,7 @@ def _line(rec: dict) -> str:
     s = (f"it {rec['iter']:4d}  dec {rec['decisions']:6d}  {rec['decisions_per_s']:6d}/s  "
          f"len {rec['decisions_per_game']:5.1f}  pi {rec['pi_loss']:+.3f}  v {rec['v_loss']:.3f}  "
          f"ent {rec['entropy']:.3f}  kl {rec['kl']:+.4f}")
-    if "vs_heuristic_rel_mean" in rec:
-        s += f"  | vs heuristic rel {rec['vs_heuristic_rel_mean']:.3f}"
+    for k, v in rec.items():
+        if k.startswith("vs_") and k.endswith("_rel_mean"):
+            s += f"  | {k[3:-9]} rel {v:.3f}"
     return s
