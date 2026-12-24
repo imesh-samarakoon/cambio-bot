@@ -51,6 +51,8 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
   yardstick), `NeuralAgent` (optionally records decisions for training).
 - `nn/model.py`: `CambioNet`, transformer over position tokens, pointer policy head, per-seat
   win-share value head. **Feed-forward on purpose**: no RNN, so the engine's memory cap binds.
+  Only card positions attend (`skip_empty`), packed to the longest row: about half the
+  arithmetic; checkpoints saved before it load with `skip_empty=False` and play as trained.
 - `train/`: `config.py` (`TrainConfig` from `configs/train/*.yml`), `rollout.py` (worker
   processes play games and compute GAE), `ppo.py` (update, league snapshots, eval, checkpoints
   and `metrics.jsonl` in `runs/<name>/`), `profile.py` (`cambio profile`: rollouts, update
