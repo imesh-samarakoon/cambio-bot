@@ -14,6 +14,7 @@ x table size (1.0 = parity), averaged over n = 2..6.
 - [x] Observation encoder with a no-leak test; feed-forward transformer net with pointer heads over card positions and a per-seat win-share value head
 - [x] Baselines (random, heuristic), batched multi-game runner, arena by table size
 - [x] PPO self-play with worker processes and a league of past snapshots; CLI: `bench`, `play`, `eval`, `train`
+- [x] Sample games: training saves one self-play game at each of 10 evenly spaced generations (seed + actions + the model's probabilities and win estimates); `cambio sample` makes them from checkpoints; `cambio review` steps through them turn by turn in the terminal, showing every hand, what each player knows, and what the model weighed
 
 ## Phase 1: a measured baseline
 
@@ -49,11 +50,12 @@ Measure first, then speed up the slowest part.
 
 ## Phase 5: understanding the players
 
-1. **Behaviour report** (`cambio analyze`): aggregate decisions over many games, by table size and memory cap: when it calls Cambio (against its estimated and true totals), draw-from-discard thresholds, which cards it peeks and switches, slam rates, power use. Compared side by side with the heuristic.
-2. **Probes.** Linear probes on the trunk's hidden states for quantities the model was never told: its own true total, each opponent's total, cards left in the deck, who is winning. Where they are readable, and from which layer.
-3. **Attention and attribution.** Which card positions a decision attends to; integrated gradients over input features.
-4. **Features and interventions.** Sparse autoencoders on the trunk; patch activations to test whether a found feature causes a behaviour.
-5. **Distilled strategy.** Fit a small decision tree or rule list to the model's choices; report how much strength it keeps. The readable result: a strategy guide written by the model.
+1. **Same deal, every generation.** Review a run with `sample_same_deal: true` (or `cambio sample --same-deal`) to watch one deal played by every generation; add a side-by-side view that lines up the generations' decisions on that deal and marks where they first differ.
+2. **Behaviour report** (`cambio analyze`): aggregate decisions over many games, by table size and memory cap: when it calls Cambio (against its estimated and true totals), draw-from-discard thresholds, which cards it peeks and switches, slam rates, power use. Compared side by side with the heuristic.
+3. **Probes.** Linear probes on the trunk's hidden states for quantities the model was never told: its own true total, each opponent's total, cards left in the deck, who is winning. Where they are readable, and from which layer.
+4. **Attention and attribution.** Which card positions a decision attends to; integrated gradients over input features.
+5. **Features and interventions.** Sparse autoencoders on the trunk; patch activations to test whether a found feature causes a behaviour.
+6. **Distilled strategy.** Fit a small decision tree or rule list to the model's choices; report how much strength it keeps. The readable result: a strategy guide written by the model.
 
 ## Later
 

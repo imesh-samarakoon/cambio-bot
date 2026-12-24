@@ -20,6 +20,7 @@ import torch
 from cambio.agents.heuristic import HeuristicAgent
 from cambio.agents.neural import NeuralAgent
 from cambio.eval.arena import evaluate
+from cambio.eval.samples import sample_game, save_game
 from cambio.game import load_rules
 from cambio.nn.model import CambioNet, load, save
 from cambio.train.config import TrainConfig
@@ -32,6 +33,14 @@ def _device(name: str) -> str:
     if torch.backends.mps.is_available():
         return "mps"
     return "cuda" if torch.cuda.is_available() else "cpu"
+
+
+def sample_generations(start: int, iterations: int, k: int) -> set[int]:
+    """k evenly spaced generations ending at the last: 200 iterations, k=10 -> 20, 40, ... 200."""
+    if k <= 0 or iterations <= 0:
+        return set()
+    step = iterations / min(k, iterations)
+    return {start + round(step * (i + 1)) for i in range(min(k, iterations))}
 
 
 def _cpu_state(model) -> dict:
@@ -99,6 +108,9 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
     task_cfg = cfg.as_dict()
     task_cfg["net"] = model.config_dict()
     heuristic = HeuristicAgent(rules)
+    samples_at = sample_generations(start_iter, cfg.iterations, cfg.sample_games)
+    sample_rng = random.Random(cfg.seed + 7919)
+    same_deal_seed = sample_rng.getrandbits(48)
 
     pool_ex = ProcessPoolExecutor(
         max_workers=cfg.workers, mp_context=get_context("spawn"), initializer=_init_worker
@@ -137,6 +149,12 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
                 model.to(device)
                 rec.update({f"vs_heuristic_{k}": round(v, 3) for k, v in ev.as_dict().items()})
                 save(model, out / f"ckpt_{it + 1:05d}.pt", iteration=it + 1)
+            if it + 1 in samples_at:
+                seed = same_deal_seed if cfg.sample_same_deal else sample_rng.getrandbits(48)
+                rec_game = sample_game(model.cpu(), rules, cfg.players, cfg.memory, seed,
+                                       generation=it + 1, discard_counts=cfg.discard_counts)
+                model.to(device)
+                save_game(rec_game, out / "games" / f"gen_{it + 1:05d}.json")
             save(model, out / "latest.pt", iteration=it + 1)
             log.write(json.dumps(rec) + "\n")
             log.flush()

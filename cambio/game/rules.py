@@ -114,3 +114,18 @@ def load_rules(preset: str | Path = "standard", **overrides) -> Rules:
     merged = _from_mapping(raw)
     merged.update(_from_mapping(overrides))
     return Rules(**merged)
+
+
+def rules_to_dict(rules: Rules) -> dict:
+    """JSON-safe: card classes as integers, so ``rules_from_dict`` rebuilds the same Rules."""
+    d = {f.name: getattr(rules, f.name) for f in fields(Rules)}
+    d["values"] = list(rules.values)
+    d["powers"] = {str(k): v for k, v in rules.powers.items()}
+    return d
+
+
+def rules_from_dict(d: dict) -> Rules:
+    d = dict(d)
+    d["values"] = tuple(d["values"])
+    d["powers"] = {int(k): v for k, v in d["powers"].items()}
+    return Rules(**d)

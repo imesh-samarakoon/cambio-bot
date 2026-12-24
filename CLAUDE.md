@@ -19,6 +19,8 @@ make bench     # engine decisions/s on one core
 .venv/bin/cambio eval heuristic random --games 400          # by table size
 .venv/bin/cambio eval runs/base/latest.pt heuristic --memory 5 --opp-memory 5
 .venv/bin/cambio train --config configs/train/base.yml [--name X] [--iterations N] [--resume ckpt.pt]
+.venv/bin/cambio review runs/base                          # step through a run's sample games
+.venv/bin/cambio sample runs/base [--same-deal]             # sample games from its checkpoints
 .venv/bin/cambio --rule snap_others=true eval ...           # any rule override, any command
 ```
 
@@ -46,6 +48,11 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
 - `train/`: `config.py` (`TrainConfig` from `configs/train/*.yml`), `rollout.py` (worker
   processes play games and compute GAE), `ppo.py` (update, league snapshots, eval, checkpoints
   and `metrics.jsonl` in `runs/<name>/`).
+- `eval/samples.py`: a game saved as deal + actions (+ the model's top actions and win
+  estimates); `replay` rebuilds every state from the seed and words every step. Training saves
+  `sample_games` of them at evenly spaced generations into `runs/<name>/games/`.
+- `eval/review.py`: the terminal viewer (`cambio review`): turn by turn, every hand, what each
+  player knows, what the model weighed.
 - `eval/arena.py`: `evaluate(candidate, opponent, rules, sizes, ...)`; headline metric is the
   relative win rate (win share x n, 1.0 = parity), mean over n = 2..6.
 
@@ -60,3 +67,4 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
 - A training-relevant change (rules, encoding, net, PPO) gets an entry in docs/experiments.md
   with the config and the result.
 - Changing the observation encoding or action space invalidates old checkpoints: say so in the PR.
+  Changing the engine can make old sample games replay differently; `cambio review` warns.

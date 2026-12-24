@@ -16,7 +16,16 @@ make check                                        # lint + tests
 .venv/bin/cambio eval heuristic random            # win rates by table size
 .venv/bin/cambio train --config configs/train/base.yml --name my-run
 .venv/bin/cambio eval runs/my-run/latest.pt heuristic --games 400
+.venv/bin/cambio review runs/my-run                # watch how its play evolved, turn by turn
 ```
+
+**Watching it learn.** Every run saves one self-play game at each of 10 evenly spaced generations
+(200 iterations -> generations 20, 40, ... 200). `cambio review runs/<name>` lists them oldest
+first and steps through any of them turn by turn: every player's cards, which ones they know,
+what they know of others', each move in words, how sure the model was, what else it considered,
+and its estimated chance of winning. `sample_same_deal: true` in the config makes every
+generation play the same deal, for a like-for-like comparison. For runs that finished before
+this, `cambio sample runs/<name>` makes the games from its checkpoints.
 
 ## How it fits together
 
@@ -26,7 +35,7 @@ cambio/env/     View -> tensors (encode.py); many games at once (runner.py)
 cambio/agents/  random, heuristic, neural
 cambio/nn/      the network: a transformer over card positions
 cambio/train/   PPO self-play: rollout workers, league, checkpoints, metrics
-cambio/eval/    the arena: relative win rate by table size
+cambio/eval/    the arena (win rate by table size); sample games and the terminal reviewer
 configs/train/  one YAML per experiment
 ```
 
