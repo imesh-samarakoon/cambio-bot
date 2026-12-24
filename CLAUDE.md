@@ -20,6 +20,7 @@ make bench     # engine decisions/s on one core
 .venv/bin/cambio eval runs/base/latest.pt heuristic --memory 5 --opp-memory 5
 .venv/bin/cambio train --config configs/train/base.yml [--name X] [--iterations N] [--resume ckpt.pt]
 .venv/bin/cambio review runs/base                          # step through a run's sample games
+.venv/bin/cambio plot runs/base [runs/other ...]           # learning curves -> runs/base/curves.png
 .venv/bin/cambio sample runs/base [--same-deal]             # sample games from its checkpoints
 .venv/bin/cambio --rule snap_others=true eval ...           # any rule override, any command
 ```
@@ -53,6 +54,7 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
   `sample_games` of them at evenly spaced generations into `runs/<name>/games/`.
 - `eval/review.py`: the terminal viewer (`cambio review`): turn by turn, every hand, what each
   player knows, what the model weighed.
+- `eval/curves.py`: `metrics.jsonl` -> learning-curve panels (`cambio plot`; matplotlib, `.[plot]`).
 - `eval/arena.py`: `evaluate(candidate, opponent, rules, sizes, ...)`; headline metric is the
   relative win rate (win share x n, 1.0 = parity), mean over n = 2..6.
 
