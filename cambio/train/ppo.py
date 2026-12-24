@@ -50,13 +50,38 @@ def _cpu_state(model) -> dict:
     return {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
 
 
-def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device) -> dict:
+def _nolap(key: str) -> None:
+    pass
+
+
+def _logp(model, t: dict, idx) -> torch.Tensor:
+    logits, _ = model(t["slots"][idx], t["glob"][idx], t["mask"][idx], t["n"][idx])
+    return torch.log_softmax(logits, -1).gather(1, t["action"][idx].unsqueeze(1)).squeeze(1)
+
+
+def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device, lap=_nolap) -> dict:
+    """Clipped PPO over ``batch``. ``lap(section)`` is called as each section of a minibatch ends
+    (``cambio profile`` times them; training passes nothing).
+
+    With ``cfg.decoupled`` (decoupled PPO, Hilton et al. 2021) the trust region is measured from
+    the weights at the start of this update (the proximal policy), not from the weights that
+    played the games (the behaviour policy): with overlap those are one update older. The
+    advantage is reweighted by pi_prox / pi_behav, truncated at ``cfg.max_is_weight``."""
     t = {k: torch.as_tensor(batch[k]).to(device) for k in
          ("slots", "glob", "mask", "n", "action", "logp", "adv", "shares")}
     adv = t["adv"]
     t["adv"] = (adv - adv.mean()) / (adv.std() + 1e-8)
     m = len(adv)
     stats = {"pi_loss": 0.0, "v_loss": 0.0, "entropy": 0.0, "kl": 0.0, "clipfrac": 0.0}
+    lap("to device")
+    if cfg.decoupled:
+        with torch.no_grad():
+            prox = torch.cat([_logp(model, t, slice(i, i + cfg.minibatch))
+                              for i in range(0, m, cfg.minibatch)])
+            stats["lag_kl"] = (t["logp"] - prox).mean().item()
+            t["adv"] = t["adv"] * torch.exp(prox - t["logp"]).clamp(max=cfg.max_is_weight)
+            t["logp"] = prox
+        lap("proximal policy")
     steps = 0
     model.train()
     for _ in range(cfg.epochs):
@@ -75,19 +100,27 @@ def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device) -> dict:
                 -1
             ).mean()
             loss = pi_loss + cfg.value_coef * v_loss - cfg.entropy * entropy
+            lap("forward + loss")
             opt.zero_grad(set_to_none=True)
             loss.backward()
+            lap("backward")
             torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.max_grad_norm)
             opt.step()
+            lap("clip + optimizer step")
             with torch.no_grad():
                 stats["pi_loss"] += pi_loss.item()
                 stats["v_loss"] += v_loss.item()
                 stats["entropy"] += entropy.item()
                 stats["kl"] += (t["logp"][idx] - logp).mean().item()
                 stats["clipfrac"] += ((ratio - 1).abs() > cfg.clip).float().mean().item()
+            lap("stats (.item)")
             steps += 1
     model.eval()
-    return {k: v / max(steps, 1) for k, v in stats.items()}
+    out = {k: v / max(steps, 1) for k, v in stats.items() if k != "lag_kl"}
+    if "lag_kl" in stats:
+        out["lag_kl"] = stats["lag_kl"]
+    out["minibatches"] = steps
+    return out
 
 
 def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:

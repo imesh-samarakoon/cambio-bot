@@ -1,6 +1,8 @@
 """The training profiler: its timers leave the code as they found it, its sectioned update is the
 real update, and a whole profile runs end to end (slow)."""
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 import torch
@@ -33,6 +35,28 @@ def test_timers_restore_what_they_wrap():
 def _batch(cfg: TrainConfig, model: CambioNet) -> dict:
     out = P.collect(P._tasks(cfg, model, P.random.Random(0))[0])
     return {k: v for k, v in out.items() if k not in ("n_games", "mean_len")}
+
+
+def test_decoupled_ppo_without_lag_is_plain_ppo():
+    """Games played by the weights being updated: the proximal policy is the behaviour policy,
+    every importance weight is 1, and the update is plain PPO's."""
+    cfg = TrainConfig(**TINY)
+    torch.manual_seed(0)
+    model = CambioNet(cfg.net).eval()
+    batch = _batch(cfg, model)
+    state = P._cpu_state(model)
+    after = []
+    for decoupled in (False, True):
+        m = CambioNet(cfg.net)
+        m.load_state_dict(state)
+        m.eval()
+        opt = torch.optim.SGD(m.parameters(), lr=0.01)  # Adam amplifies float noise
+        torch.manual_seed(1)
+        out = ppo_update(m, opt, batch, replace(cfg, decoupled=decoupled), torch.device("cpu"))
+        after.append(P._cpu_state(m))
+    assert abs(out["lag_kl"]) < 1e-5
+    for k in after[0]:
+        np.testing.assert_allclose(after[0][k], after[1][k], rtol=1e-4, atol=1e-5)
 
 
 def test_sectioned_update_is_the_real_update():

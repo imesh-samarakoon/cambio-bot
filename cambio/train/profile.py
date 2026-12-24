@@ -169,57 +169,18 @@ def profile_update(cfg: TrainConfig, model: CambioNet, batch: dict, devices: lis
 
 
 def _update_sections(model, opt, batch: dict, cfg: TrainConfig, device) -> tuple[dict, int]:
-    """One pass of ``ppo_update``'s arithmetic with a synchronize after each section. Mirrors
-    ppo_update line for line; ``test_profile`` checks it reaches the same loss."""
+    """One ``ppo_update`` with a synchronize at the end of each section, timed."""
     clock: dict[str, float] = defaultdict(float)
+    last = [time.perf_counter()]
 
-    def lap(key: str, t: float) -> float:
+    def lap(key: str) -> None:
         _sync(device)
         now = time.perf_counter()
-        clock[key] += now - t
-        return now
+        clock[key] += now - last[0]
+        last[0] = now
 
-    t = time.perf_counter()
-    tb = {k: torch.as_tensor(batch[k]).to(device) for k in
-          ("slots", "glob", "mask", "n", "action", "logp", "adv", "shares")}
-    adv = tb["adv"]
-    tb["adv"] = (adv - adv.mean()) / (adv.std() + 1e-8)
-    t = lap("to device", t)
-    m, steps = len(adv), 0
-    model.train()
-    for _ in range(cfg.epochs):
-        perm = torch.randperm(m, device=device)
-        for start in range(0, m, cfg.minibatch):
-            idx = perm[start : start + cfg.minibatch]
-            logits, vlogits = model(tb["slots"][idx], tb["glob"][idx], tb["mask"][idx],
-                                    tb["n"][idx])
-            logp_all = torch.log_softmax(logits, -1)
-            logp = logp_all.gather(1, tb["action"][idx].unsqueeze(1)).squeeze(1)
-            ratio = torch.exp(logp - tb["logp"][idx])
-            a = tb["adv"][idx]
-            pi_loss = -torch.min(ratio * a, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * a).mean()
-            probs = logp_all.exp()
-            entropy = -(probs * logp_all.clamp(min=-30)).sum(-1).mean()
-            v_loss = -(tb["shares"][idx] * torch.log_softmax(vlogits, -1).clamp(min=-30)).sum(
-                -1
-            ).mean()
-            loss = pi_loss + cfg.value_coef * v_loss - cfg.entropy * entropy
-            t = lap("forward + loss", t)
-            opt.zero_grad(set_to_none=True)
-            loss.backward()
-            t = lap("backward", t)
-            torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.max_grad_norm)
-            opt.step()
-            t = lap("clip + optimizer step", t)
-            with torch.no_grad():
-                for x in (pi_loss, v_loss, entropy, (tb["logp"][idx] - logp).mean(),
-                          ((ratio - 1).abs() > cfg.clip).float().mean()):
-                    x.item()
-            t = lap("stats (.item)", t)
-            steps += 1
-    model.eval()
-    clock["last loss"] = float(loss.item())
-    return dict(clock), steps
+    out = ppo_update(model, opt, batch, cfg, device, lap=lap)
+    return dict(clock), out["minibatches"]
 
 
 def profile_eval(cfg: TrainConfig, model: CambioNet) -> dict:
@@ -272,8 +233,6 @@ def report(p: dict) -> str:
     def pct(rows: dict, total: float) -> list[str]:
         out = []
         for k, v in sorted(rows.items(), key=lambda kv: -kv[1]):
-            if k == "last loss":
-                continue
             out.append(f"    {k:26s} {v:8.3f} s  {100 * v / total:5.1f}%")
         return out
 
@@ -296,7 +255,7 @@ def report(p: dict) -> str:
         lines.append(f"  {r['device']:4s} minibatch {r['minibatch']:6d}: {r['wall_s']:.2f} s "
                      f"({r['minibatches']} minibatches, "
                      f"{1000 * r['wall_s'] / max(r['minibatches'], 1):.0f} ms each)")
-        total = sum(v for k, v in r["sections"].items() if k != "last loss")
+        total = sum(r["sections"].values())
         lines += pct(r["sections"], total)
     if p["eval"]:
         e = p["eval"]
