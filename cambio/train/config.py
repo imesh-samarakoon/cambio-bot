@@ -33,6 +33,10 @@ class TrainConfig:
     minibatch: int = 4096
     clip: float = 0.2
     entropy: float = 0.01
+    # schedules: None keeps lr / entropy constant; a value decays it linearly to that value
+    # by the run's last iteration (``scheduled``)
+    lr_final: float | None = None
+    entropy_final: float | None = None
     value_coef: float = 0.5
     gae_lambda: float = 0.95
     max_grad_norm: float = 1.0
@@ -58,6 +62,12 @@ class TrainConfig:
     @property
     def out(self) -> Path:
         return Path(self.out_dir) / self.name
+
+    def scheduled(self, done: float) -> dict:
+        """lr and entropy coefficient a fraction ``done`` (0..1) through the run."""
+        def lin(a: float, b: float | None) -> float:
+            return a if b is None else a + (b - a) * min(max(done, 0.0), 1.0)
+        return {"lr": lin(self.lr, self.lr_final), "entropy": lin(self.entropy, self.entropy_final)}
 
     def as_dict(self) -> dict:
         return asdict(self)

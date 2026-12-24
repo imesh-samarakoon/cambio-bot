@@ -15,6 +15,7 @@ import json
 import random
 import time
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
 from multiprocessing import get_context
 
 import numpy as np
@@ -203,7 +204,10 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
             # updates them (one update of policy lag; PPO's ratio uses the recorded logp)
             pending = submit() if cfg.overlap and it < last else None
             t1 = time.time()
-            stats = ppo_update(model, opt, batch, cfg, device)
+            now = cfg.scheduled((it - start_iter) / max(cfg.iterations - 1, 1))
+            for group in opt.param_groups:
+                group["lr"] = now["lr"]
+            stats = ppo_update(model, opt, batch, replace(cfg, entropy=now["entropy"]), device)
             t2 = time.time()
             n_dec = len(batch["action"])
             play_s = float(batch["play_s"].max())  # the slowest worker's own time
@@ -213,6 +217,8 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
                 "rollout_s": round(play_s, 2), "wait_s": round(t1 - t0, 2),
                 "update_s": round(t2 - t1, 2),
                 "decisions_per_s": round(n_dec / max(play_s, 1e-9)), **stats,
+                **({"lr": now["lr"]} if cfg.lr_final is not None else {}),
+                **({"entropy_coef": now["entropy"]} if cfg.entropy_final is not None else {}),
             }
             if (it + 1) % cfg.snapshot_every == 0:
                 pool.append(_cpu_state(model))
