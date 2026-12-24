@@ -16,6 +16,7 @@ make check                                        # lint + tests
 .venv/bin/cambio eval heuristic random            # win rates by table size
 .venv/bin/cambio train --config configs/train/base.yml --name my-run
 .venv/bin/cambio eval runs/my-run/latest.pt heuristic --games 400
+.venv/bin/cambio ladder runs/my-run                # every checkpoint rated against a fixed gauntlet
 .venv/bin/cambio review runs/my-run                # watch how its play evolved, turn by turn
 .venv/bin/cambio plot runs/my-run                  # learning curves (runs/my-run/curves.png)
 ```
@@ -43,6 +44,10 @@ configs/train/  one YAML per experiment
 **Memory limits.** `memory: [5]` in a training config caps every seat at 5 remembered cards; when a
 capped player learns a sixth, it must choose what to forget, and that choice is part of what it
 learns. The network has no hidden memory of its own, so the cap is real.
+
+**The ladder** (`cambio ladder`) puts every checkpoint on one Elo-like scale, per table size,
+against a fixed gauntlet (`configs/ladder.yml`: random, heuristic variants, milestone
+checkpoints; the heuristic is 1000). 400 points means 10 times as likely to win.
 
 **Strength** is the relative win rate: win share x number of players (1.0 = an equal player; the
 heuristic scores about 3.3 against random), per table size and averaged over 2..6.

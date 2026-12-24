@@ -1,0 +1,14 @@
+# The gauntlet: a fixed field every checkpoint is rated against (cambio ladder).
+# Keep it fixed so ratings stay comparable; when it must change, say so in docs/experiments.md,
+# since ratings from different gauntlets are on different scales.
+anchor: heuristic        # rated anchor_rating at every table size
+anchor_rating: 1000
+players:
+  - {name: random, agent: random}
+  - {name: heuristic, agent: heuristic}
+  - {name: heuristic-call4, agent: "heuristic:call_threshold=4"}
+  - {name: heuristic-call9, agent: "heuristic:call_threshold=9"}
+  # frozen milestones (runs/ is not in git: keep these files)
+  - {name: base-100, agent: runs/base/ckpt_00100.pt}
+  - {name: base-200, agent: runs/base/ckpt_00200.pt}
+  - {name: base-500, agent: runs/base/ckpt_00500.pt}

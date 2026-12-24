@@ -1,4 +1,4 @@
-"""Command line: ``cambio bench | play | eval | train | sample | review | plot``."""
+"""Command line: ``cambio bench | play | eval | ladder | train | sample | review | plot``."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ import contextlib
 import random
 import time
 
-from cambio.agents.base import Agent, RandomAgent
-from cambio.agents.heuristic import HeuristicAgent
+from cambio.agents.base import RandomAgent
+from cambio.agents.specs import make_agent
 from cambio.game import Game, Rules, cards, load_rules
 from cambio.game import actions as A
 
@@ -24,19 +24,6 @@ def _rules(args) -> Rules:
 
 def _mem(s: str | None):
     return None if s in (None, "none", "inf") else int(s)
-
-
-def make_agent(spec: str, rules: Rules, seed: int = 0) -> Agent:
-    """``random`` | ``heuristic`` | path to a checkpoint (.pt)."""
-    if spec == "random":
-        return RandomAgent(seed)
-    if spec == "heuristic":
-        return HeuristicAgent(rules)
-    from cambio.agents.neural import NeuralAgent
-    from cambio.nn.model import load
-
-    model, _ = load(spec)
-    return NeuralAgent(model, rules.values, seed=seed, name=spec)
 
 
 def cmd_bench(args):
@@ -106,6 +93,65 @@ def cmd_train(args):
     train(cfg, resume=args.resume)
 
 
+def _checkpoints(run, count: int | None):
+    """A run's checkpoints, oldest first; at most ``count``, evenly spaced, ending at the last."""
+    from pathlib import Path
+
+    ckpts = sorted(Path(run).glob("ckpt_*.pt"))
+    if count and len(ckpts) > count:
+        step = len(ckpts) / count
+        ckpts = [ckpts[round(step * (i + 1)) - 1] for i in range(count)]
+    return ckpts
+
+
+def cmd_ladder(args):
+    import re
+    from pathlib import Path
+
+    from cambio.eval import ladder as L
+
+    rules = _rules(args)
+    sizes = [int(x) for x in args.sizes.split(",")]
+    g = L.Gauntlet.load(args.gauntlet)
+    agents = L.gauntlet_agents(g, rules)
+    mem = _mem(args.memory)
+    print(f"calibrating the gauntlet ({len(g.names)} players, {args.calibration_games} "
+          f"games per size)...", flush=True)
+    g_ratings, thetas = L.calibrate(g, agents, rules, sizes, args.calibration_games, memory=mem)
+    print(L.table(list(g_ratings.items()), sizes))
+    candidates = []
+    for target in args.targets:
+        path = Path(target)
+        if path.is_dir():
+            run = path.name
+            for ck in _checkpoints(path, args.count):
+                it = int(re.findall(r"\d+", ck.stem)[-1])
+                candidates.append((f"{run}@{it}", ck))
+        else:
+            candidates.append((path.stem, path))
+    rows = []
+    if candidates:
+        print(f"\nrating {len(candidates)} checkpoint(s), {args.games} games per size each...",
+              flush=True)
+    for name, ck in candidates:
+        agent = make_agent(str(ck), rules, seed=1)
+        rows.append((name, L.rate(agent, g, agents, thetas, rules, sizes, args.games, memory=mem)))
+        print(f"  {name}: {rows[-1][1].mean:.0f} ± {rows[-1][1].mean_se:.0f}", flush=True)
+    if rows:
+        print()
+        print(L.table(rows, sizes))
+        for warning in L.regressions(rows):
+            print(f"  regression: {warning}")
+    settings = {"sizes": sizes, "games": args.games, "calibration_games": args.calibration_games,
+                "memory": mem, "rules": args.rules, "rule_overrides": args.rule or []}
+    out = args.out
+    if out is None and len(args.targets) == 1 and Path(args.targets[0]).is_dir():
+        out = Path(args.targets[0]) / "ladder.json"
+    if out:
+        L.save(out, g, settings, g_ratings, rows)
+        print(f"wrote {out}")
+
+
 def cmd_sample(args):
     """Sample games from saved checkpoints: one per checkpoint, oldest first."""
     import re
@@ -116,10 +162,7 @@ def cmd_sample(args):
 
     rules = _rules(args)
     run = Path(args.run)
-    ckpts = sorted(run.glob("ckpt_*.pt"))
-    if args.count and len(ckpts) > args.count:
-        step = len(ckpts) / args.count
-        ckpts = [ckpts[round(step * (i + 1)) - 1] for i in range(args.count)]
+    ckpts = _checkpoints(run, args.count)
     players = [int(x) for x in args.players.split(",")]
     rng = random.Random(args.seed)
     same = rng.getrandbits(48)
@@ -165,7 +208,8 @@ def main(argv=None):
     b.set_defaults(fn=cmd_bench)
 
     pl = sub.add_parser("play", help="print one game")
-    pl.add_argument("agents", nargs="+", help="random | heuristic | ckpt.pt, one per seat")
+    pl.add_argument("agents", nargs="+",
+                    help="random | heuristic[:call_threshold=4] | ckpt.pt, one per seat")
     pl.add_argument("--seed", type=int, default=0)
     pl.add_argument("--memory", default=None)
     pl.set_defaults(fn=cmd_play)
@@ -178,6 +222,18 @@ def main(argv=None):
     e.add_argument("--memory", default=None)
     e.add_argument("--opp-memory", default=None)
     e.set_defaults(fn=cmd_eval)
+
+    la = sub.add_parser("ladder", help="rate checkpoints against a fixed gauntlet, by table size")
+    la.add_argument("targets", nargs="*", help="run directories and/or checkpoint files")
+    la.add_argument("--gauntlet", default="configs/ladder.yml")
+    la.add_argument("--count", type=int, default=10, help="checkpoints per run, evenly spaced")
+    la.add_argument("--games", type=int, default=1000, help="per table size, per checkpoint")
+    la.add_argument("--calibration-games", type=int, default=3000,
+                    help="per table size, gauntlet only")
+    la.add_argument("--sizes", default="2,3,4,5,6")
+    la.add_argument("--memory", default=None)
+    la.add_argument("--out", help="JSON results (default: <run>/ladder.json for one run)")
+    la.set_defaults(fn=cmd_ladder)
 
     t = sub.add_parser("train", help="PPO self-play")
     t.add_argument("--config", default="configs/train/base.yml")
