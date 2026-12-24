@@ -47,12 +47,15 @@ the evaluation; simulation waits until inference is much cheaper.
 4. [x] **Cheaper in-training evaluation.** It runs in the worker pool, one task per table
    size, queued behind the next rollouts, so it plays while the learner updates: an iteration
    with an evaluation went from 3.6 s to 2.3 s, the same as one without (PR #13).
-5. **Encode from engine state** straight into numpy buffers (skip the `View` object), proven
-   identical to the `View` encoder by a test. (~1% of an iteration now.)
-6. **Native engine.** Port the engine to Rust (PyO3) or Numba behind the same interface; a
-   differential test plays both on the same seeds and actions and fails on any difference.
-   The Python engine stays the readable reference. Target 10-50x. Worth it once simulation
-   is the bottleneck again (engine steps are 1.5% of rollouts now).
+Deferred (2026-12-24): with the overlap (2.3) the rollouts are hidden behind the update (the
+learner waits ~2 µs per decision on them), so a faster simulation saves no training time now.
+Take these up when rollouts are the bottleneck again, e.g. with decision-time search (3.6).
+
+5. *(deferred)* **Encode from engine state** straight into numpy buffers (skip the `View`
+   object), proven identical to the `View` encoder by a test.
+6. *(deferred)* **Native engine.** Port the engine to Rust (PyO3) or Numba behind the same
+   interface; a differential test plays both on the same seeds and actions and fails on any
+   difference. The Python engine stays the readable reference. Target 10-50x.
 
 Note: a full-screen app in the foreground slowed rollouts 15x (macOS moves background work to
 the efficiency cores); train with the machine otherwise idle, or measure under the same load.
