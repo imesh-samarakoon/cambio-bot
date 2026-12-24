@@ -1,0 +1,156 @@
+"""PPO self-play training with a league of past snapshots.
+
+Loop: workers play ``games_per_iter`` games with the current weights (``rollout.collect``), the
+learner takes ``epochs`` passes of clipped PPO over the decisions, every ``snapshot_every``
+iterations the weights join the opponent pool, every ``eval_every`` they are scored against the
+heuristic at every table size. Metrics go to ``<out>/metrics.jsonl``, checkpoints beside them.
+"""
+
+from __future__ import annotations
+
+import json
+import random
+import time
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
+
+import numpy as np
+import torch
+
+from cambio.agents.heuristic import HeuristicAgent
+from cambio.agents.neural import NeuralAgent
+from cambio.eval.arena import evaluate
+from cambio.game import load_rules
+from cambio.nn.model import CambioNet, load, save
+from cambio.train.config import TrainConfig
+from cambio.train.rollout import _init_worker, collect
+
+
+def _device(name: str) -> str:
+    if name != "auto":
+        return name
+    if torch.backends.mps.is_available():
+        return "mps"
+    return "cuda" if torch.cuda.is_available() else "cpu"
+
+
+def _cpu_state(model) -> dict:
+    return {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+
+
+def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device) -> dict:
+    t = {k: torch.as_tensor(batch[k]).to(device) for k in
+         ("slots", "glob", "mask", "n", "action", "logp", "adv", "shares")}
+    adv = t["adv"]
+    t["adv"] = (adv - adv.mean()) / (adv.std() + 1e-8)
+    m = len(adv)
+    stats = {"pi_loss": 0.0, "v_loss": 0.0, "entropy": 0.0, "kl": 0.0, "clipfrac": 0.0}
+    steps = 0
+    model.train()
+    for _ in range(cfg.epochs):
+        perm = torch.randperm(m, device=device)
+        for start in range(0, m, cfg.minibatch):
+            idx = perm[start : start + cfg.minibatch]
+            logits, vlogits = model(t["slots"][idx], t["glob"][idx], t["mask"][idx], t["n"][idx])
+            logp_all = torch.log_softmax(logits, -1)
+            logp = logp_all.gather(1, t["action"][idx].unsqueeze(1)).squeeze(1)
+            ratio = torch.exp(logp - t["logp"][idx])
+            a = t["adv"][idx]
+            pi_loss = -torch.min(ratio * a, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * a).mean()
+            probs = logp_all.exp()
+            entropy = -(probs * logp_all.clamp(min=-30)).sum(-1).mean()
+            v_loss = -(t["shares"][idx] * torch.log_softmax(vlogits, -1).clamp(min=-30)).sum(
+                -1
+            ).mean()
+            loss = pi_loss + cfg.value_coef * v_loss - cfg.entropy * entropy
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.max_grad_norm)
+            opt.step()
+            with torch.no_grad():
+                stats["pi_loss"] += pi_loss.item()
+                stats["v_loss"] += v_loss.item()
+                stats["entropy"] += entropy.item()
+                stats["kl"] += (t["logp"][idx] - logp).mean().item()
+                stats["clipfrac"] += ((ratio - 1).abs() > cfg.clip).float().mean().item()
+            steps += 1
+    model.eval()
+    return {k: v / max(steps, 1) for k, v in stats.items()}
+
+
+def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
+    torch.manual_seed(cfg.seed)
+    rng = random.Random(cfg.seed)
+    device = torch.device(_device(cfg.device))
+    rules = load_rules(cfg.rules, **cfg.rules_overrides)
+    out = cfg.out
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "config.json").write_text(json.dumps(cfg.as_dict(), indent=2, default=str))
+
+    start_iter = 0
+    if resume:
+        model, ckpt = load(resume)
+        start_iter = ckpt.get("iteration", 0)
+    else:
+        model = CambioNet(cfg.net)
+    model.to(device).eval()
+    opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr)
+    pool: list[dict] = []
+    task_cfg = cfg.as_dict()
+    task_cfg["net"] = model.config_dict()
+    heuristic = HeuristicAgent(rules)
+
+    pool_ex = ProcessPoolExecutor(
+        max_workers=cfg.workers, mp_context=get_context("spawn"), initializer=_init_worker
+    )
+    log = open(out / "metrics.jsonl", "a")  # noqa: SIM115 (closed in finally, with the pool)
+    try:
+        for it in range(start_iter, start_iter + cfg.iterations):
+            t0 = time.time()
+            weights = _cpu_state(model)
+            per = [cfg.games_per_iter // cfg.workers] * cfg.workers
+            tasks = [{
+                "cfg": task_cfg, "weights": weights, "games": g,
+                "seed": rng.getrandbits(48),
+                "opponent": rng.choice(pool) if pool else None,
+            } for g in per]
+            parts = list(pool_ex.map(collect, tasks))
+            batch = {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
+            t1 = time.time()
+            stats = ppo_update(model, opt, batch, cfg, device)
+            t2 = time.time()
+            n_dec = len(batch["action"])
+            rec = {
+                "iter": it + 1, "decisions": n_dec, "games": int(batch["n_games"].sum()),
+                "decisions_per_game": float(batch["mean_len"].mean()),
+                "rollout_s": round(t1 - t0, 2), "update_s": round(t2 - t1, 2),
+                "decisions_per_s": round(n_dec / (t1 - t0)), **stats,
+            }
+            if (it + 1) % cfg.snapshot_every == 0:
+                pool.append(_cpu_state(model))
+                pool = pool[-cfg.pool_size:]
+            if (it + 1) % cfg.eval_every == 0:
+                agent = NeuralAgent(model.cpu(), rules.values, discard_counts=cfg.discard_counts,
+                                    seed=it)
+                ev = evaluate(agent, heuristic, rules, games_per_size=cfg.eval_games,
+                              memory=cfg.memory[0], opp_memory=cfg.memory[0])
+                model.to(device)
+                rec.update({f"vs_heuristic_{k}": round(v, 3) for k, v in ev.as_dict().items()})
+                save(model, out / f"ckpt_{it + 1:05d}.pt", iteration=it + 1)
+            save(model, out / "latest.pt", iteration=it + 1)
+            log.write(json.dumps(rec) + "\n")
+            log.flush()
+            print(_line(rec), flush=True)
+    finally:
+        log.close()
+        pool_ex.shutdown(cancel_futures=True)
+    return model
+
+
+def _line(rec: dict) -> str:
+    s = (f"it {rec['iter']:4d}  dec {rec['decisions']:6d}  {rec['decisions_per_s']:6d}/s  "
+         f"len {rec['decisions_per_game']:5.1f}  pi {rec['pi_loss']:+.3f}  v {rec['v_loss']:.3f}  "
+         f"ent {rec['entropy']:.3f}  kl {rec['kl']:+.4f}")
+    if "vs_heuristic_rel_mean" in rec:
+        s += f"  | vs heuristic rel {rec['vs_heuristic_rel_mean']:.3f}"
+    return s

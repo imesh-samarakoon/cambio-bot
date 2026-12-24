@@ -1,0 +1,116 @@
+"""A player's View as arrays for the network: one token per card position, one global vector.
+
+Encoding reads only a ``View`` (what that player may know), never the Game, so no hidden
+information can leak into a policy. The network is feed-forward over this encoding: everything
+a player remembers is in ``View.memory`` (the engine's explicit, possibly capped memory), so a
+memory cap binds the network too. ``discard_counts=False`` hides the discard pile's contents
+below the top card, for agents that should not count cards for free.
+
+Slot tokens are laid out ``[rel_seat, slot]`` -> index ``rel_seat * MAX_SLOTS + slot``, the same
+order as the slot actions, so slot token i scores action ``SLOT_BASE + i``.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from cambio.game import actions as A
+from cambio.game import cards
+from cambio.game.engine import N_PHASES, View
+
+N_TOKENS = A.MAX_SEATS * A.MAX_SLOTS
+_CLS = cards.N_CLASSES + 1  # + "unknown"/"none"
+
+# slot token features
+S_OCC, S_SEAT, S_CLS, S_VAL, S_LOCK, S_SEL, S_PEND = 0, 1, 2, 2 + _CLS, 3 + _CLS, 4 + _CLS, 5 + _CLS
+SLOT_DIM = 6 + _CLS
+
+# global features
+_G = {}
+_off = 0
+for _name, _size in [
+    ("phase", N_PHASES), ("n", A.MAX_SEATS - 1), ("held", _CLS), ("held_pub", 1),
+    ("top", _CLS), ("counts", cards.N_CLASSES), ("deck", 1), ("turn", 1), ("caller", A.MAX_SEATS),
+    ("called", 1), ("my_turn", 1), ("ncards", A.MAX_SEATS), ("cap", 2),
+]:
+    _G[_name] = _off
+    _off += _size
+GLOBAL_DIM = _off
+
+# copies of each class in one deck with two jokers, to normalise discard counts
+_PER_DECK = np.array([2] + [4] * 12 + [2, 2], dtype=np.float32)
+
+
+def _cls(card: int) -> int:
+    return cards.N_CLASSES if card < 0 else cards.card_class(card)
+
+
+def encode_into(
+    v: View, slots: np.ndarray, glob: np.ndarray, mask: np.ndarray,
+    values: tuple[int, ...], discard_counts: bool = True,
+) -> None:
+    """Write one view into preallocated rows (zeroed here)."""
+    slots.fill(0)
+    glob.fill(0)
+    mask.fill(False)
+    n = v.n_players
+    for rs in range(n):
+        occ = v.occupied[rs]
+        base = rs * A.MAX_SLOTS
+        for s in range(len(occ)):
+            row = slots[base + s]
+            row[S_SEAT] = 1
+            if not occ[s]:
+                continue
+            row[S_OCC] = 1
+            c = v.memory.get((rs, s), -1)
+            row[S_CLS + _cls(c)] = 1
+            if c >= 0:
+                row[S_VAL] = values[cards.card_class(c)] / 10
+            if rs == v.locked_seat:
+                row[S_LOCK] = 1
+    if v.selected is not None:
+        slots[v.selected[0] * A.MAX_SLOTS + v.selected[1], S_SEL] = 1
+    if v.pending is not None:
+        (rs, s), c = v.pending
+        row = slots[rs * A.MAX_SLOTS + s]
+        row[S_PEND] = 1
+        row[S_CLS: S_CLS + _CLS] = 0
+        row[S_CLS + _cls(c)] = 1
+        row[S_VAL] = values[cards.card_class(c)] / 10
+
+    glob[_G["phase"] + int(v.phase)] = 1
+    glob[_G["n"] + n - 2] = 1
+    glob[_G["held"] + _cls(v.held)] = 1
+    glob[_G["held_pub"]] = float(v.held_from_discard and v.held >= 0)
+    glob[_G["top"] + _cls(v.discard_top)] = 1
+    if discard_counts:
+        glob[_G["counts"]: _G["counts"] + cards.N_CLASSES] = (
+            np.asarray(v.discard_counts, dtype=np.float32) / _PER_DECK
+        )
+    glob[_G["deck"]] = v.deck_size / 54
+    glob[_G["turn"]] = v.turn / max(v.max_turns, 1)
+    if v.caller_seat >= 0:
+        glob[_G["caller"] + v.caller_seat] = 1
+        glob[_G["called"]] = 1
+    glob[_G["my_turn"]] = float(v.is_my_turn)
+    for rs in range(n):
+        glob[_G["ncards"] + rs] = sum(v.occupied[rs]) / A.MAX_SLOTS
+    if v.memory_cap is None:
+        glob[_G["cap"]] = 1
+    else:
+        glob[_G["cap"] + 1] = v.memory_cap / 10
+
+    mask[list(v.legal)] = True
+
+
+def encode_batch(views: list[View], values, discard_counts: bool = True):
+    b = len(views)
+    slots = np.zeros((b, N_TOKENS, SLOT_DIM), dtype=np.float32)
+    glob = np.zeros((b, GLOBAL_DIM), dtype=np.float32)
+    mask = np.zeros((b, A.N_ACTIONS), dtype=bool)
+    seats = np.zeros((b,), dtype=np.int64)
+    for i, v in enumerate(views):
+        encode_into(v, slots[i], glob[i], mask[i], values, discard_counts)
+        seats[i] = v.n_players
+    return slots, glob, mask, seats

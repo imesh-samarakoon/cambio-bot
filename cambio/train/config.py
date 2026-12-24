@@ -1,0 +1,65 @@
+"""Training run configuration: one YAML file per experiment in configs/train/."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field, fields
+from pathlib import Path
+
+import yaml
+
+from cambio.nn.model import NetConfig
+
+
+@dataclass
+class TrainConfig:
+    name: str = "run"
+    seed: int = 0
+    # the game
+    rules: str = "standard"
+    rules_overrides: dict = field(default_factory=dict)
+    players: list[int] = field(default_factory=lambda: [2, 3, 4, 5, 6])  # sampled per game
+    memory: list[int | None] = field(default_factory=lambda: [None])  # sampled per seat
+    discard_counts: bool = True  # may agents see the discard pile's contents?
+    # the network
+    net: NetConfig = field(default_factory=NetConfig)
+    # rollouts
+    iterations: int = 500
+    games_per_iter: int = 384
+    workers: int = 6
+    # PPO
+    lr: float = 3e-4
+    epochs: int = 3
+    minibatch: int = 4096
+    clip: float = 0.2
+    entropy: float = 0.01
+    value_coef: float = 0.5
+    gae_lambda: float = 0.95
+    max_grad_norm: float = 1.0
+    # league: past snapshots as opponents
+    snapshot_every: int = 10
+    pool_size: int = 20
+    league_frac: float = 0.25  # share of games where one learner seat faces a snapshot field
+    # evaluation
+    eval_every: int = 10
+    eval_games: int = 120  # per table size, against the heuristic
+    device: str = "auto"  # auto: mps if available, else cuda, else cpu
+    out_dir: str = "runs"
+
+    @property
+    def out(self) -> Path:
+        return Path(self.out_dir) / self.name
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
+def load_config(path: str | Path | None = None, **overrides) -> TrainConfig:
+    raw = yaml.safe_load(Path(path).read_text()) if path else {}
+    raw = {**(raw or {}), **overrides}
+    known = {f.name for f in fields(TrainConfig)}
+    unknown = set(raw) - known
+    if unknown:
+        raise ValueError(f"unknown config key(s): {sorted(unknown)}")
+    if "net" in raw and isinstance(raw["net"], dict):
+        raw["net"] = NetConfig(**raw["net"])
+    return TrainConfig(**raw)

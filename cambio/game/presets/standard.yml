@@ -1,0 +1,34 @@
+# The house ruleset (docs/rules.md). Every knob is documented on cambio.game.rules.Rules.
+num_decks: 1
+jokers_per_deck: 2
+hand_size: 4
+initial_peek: 2
+max_hand: 8
+
+values: {K_red: -1, joker: 0, A: 1, J: 10, Q: 10, K_black: 10}  # 2..10 are face value
+
+powers:
+  7: peek_own
+  8: peek_own
+  9: peek_other
+  10: peek_other
+  J: blind_swap
+  Q: blind_swap
+  K_black: look_swap
+powers_optional: true
+powers_from_discard_draw: false
+
+allow_draw_discard: false  # you always draw from the deck
+
+snap: true
+snap_match: rank
+snap_others: false
+snap_chain: false
+snap_prompt: known
+wrong_snap_penalty: 1
+wrong_snap_reveals: true
+
+cambio_min_rounds: 1
+lock_caller: false
+tie: split
+max_turns_per_player: 40

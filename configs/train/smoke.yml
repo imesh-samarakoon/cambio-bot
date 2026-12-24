@@ -1,0 +1,13 @@
+# Tiny run to check the pipeline end to end (~1 min).
+name: smoke
+players: [2, 4, 6]
+memory: [null, 3]
+net: {d_model: 32, layers: 1, heads: 2}
+iterations: 4
+games_per_iter: 32
+workers: 2
+minibatch: 1024
+snapshot_every: 2
+eval_every: 2
+eval_games: 10
+device: cpu
