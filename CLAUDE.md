@@ -18,6 +18,7 @@ make bench     # engine decisions/s on one core
 .venv/bin/cambio play heuristic random random --seed 3      # print one game
 .venv/bin/cambio eval heuristic random --games 400          # by table size
 .venv/bin/cambio eval runs/base/latest.pt heuristic --memory 5 --opp-memory 5
+.venv/bin/cambio ladder runs/base [runs/other ckpt.pt ...]   # ratings vs the gauntlet, by n
 .venv/bin/cambio train --config configs/train/base.yml [--name X] [--iterations N] [--resume ckpt.pt]
 .venv/bin/cambio review runs/base                          # step through a run's sample games
 .venv/bin/cambio plot runs/base [runs/other ...]           # learning curves -> runs/base/curves.png
@@ -54,6 +55,11 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
   `sample_games` of them at evenly spaced generations into `runs/<name>/games/`.
 - `eval/review.py`: the terminal viewer (`cambio review`): turn by turn, every hand, what each
   player knows, what the model weighed.
+- `eval/ladder.py`: `cambio ladder`: the gauntlet (`configs/ladder.yml`) calibrated on its own
+  tables, then each checkpoint rated against it with the gauntlet held fixed (Plackett-Luce
+  "who wins", Elo scale, heuristic = 1000, per table size). Writes `runs/<name>/ladder.json`.
+- `agents/specs.py`: `make_agent("heuristic:call_threshold=4" | "random" | "x.pt")`, the one
+  place a string becomes an agent.
 - `eval/curves.py`: `metrics.jsonl` -> learning-curve panels (`cambio plot`; matplotlib, `.[plot]`).
 - `eval/arena.py`: `evaluate(candidate, opponent, rules, sizes, ...)`; headline metric is the
   relative win rate (win share x n, 1.0 = parity), mean over n = 2..6.
@@ -64,8 +70,9 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
   differential test against it on the same seeds and actions.
 - Engine changes keep `test_random_play_keeps_invariants` green (card conservation, exact
   memory, caps) and add a test for the rule touched.
-- Compare models only through `cambio eval` / the arena on shared seeds; report every table size,
-  not only the mean.
+- Compare models only through `cambio eval` / the arena or `cambio ladder`, on shared seeds;
+  report every table size, not only the mean. Ladder ratings are comparable only under the
+  same gauntlet: changing `configs/ladder.yml` gets a note in docs/experiments.md.
 - A training-relevant change (rules, encoding, net, PPO) gets an entry in docs/experiments.md
   with the config and the result.
 - Changing the observation encoding or action space invalidates old checkpoints: say so in the PR.

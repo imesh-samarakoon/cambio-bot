@@ -3,6 +3,39 @@
 One entry per training run that informs a decision: config, commit, what changed, the result
 (from `cambio eval` on shared seeds, every table size), and what it means. Newest first.
 
+## 2026-12-24 · the rating ladder, first reading (base)
+
+- **What:** `cambio ladder runs/base` (ROADMAP 1.2) with the gauntlet in `configs/ladder.yml`:
+  random, the heuristic (anchor, 1000), the heuristic calling at <= 4 and at <= 9, and
+  milestones base@100, base@200, base@500. Gauntlet calibrated on 3,000 games per table size;
+  each checkpoint rated on 1,000 games per size against it. ~7 minutes.
+- **Gauntlet** (Elo scale, per table size):
+
+  | player | n=2 | n=3 | n=4 | n=5 | n=6 | mean |
+  |---|---|---|---|---|---|---|
+  | random | 607 | 553 | 569 | 558 | 546 | 567 ± 15 |
+  | heuristic | 1000 | 1000 | 1000 | 1000 | 1000 | 1000 |
+  | heuristic, call <= 4 | 1011 | 1001 | 1020 | 1017 | 1018 | 1014 ± 7 |
+  | heuristic, call <= 9 | 988 | 1003 | 996 | 994 | 969 | 990 ± 7 |
+  | base@100 | 992 | 1060 | 1088 | 1114 | 1118 | 1074 ± 6 |
+  | base@200 | 1125 | 1161 | 1182 | 1211 | 1188 | 1173 ± 6 |
+  | base@500 | 1124 | 1175 | 1205 | 1243 | 1231 | 1196 ± 6 |
+
+- **base checkpoints:** 50: 905, 100: 1076, 150: 1160, 200: 1181, 250: 1187, 300: 1189,
+  350: 1198, 400: 1195, 450: 1194, **500: 1206** (± 5 each; per size in `runs/base/ladder.json`).
+  base@500 rated as a candidate (1206) agrees with base-500 calibrated inside the gauntlet (1196)
+  within two standard errors, as it should.
+- **Reading:**
+  - Same story as the arena: most of the gain by iteration 150, then +45 points over the last
+    350 iterations. No regression: the last checkpoint is the best.
+  - 200 points over the heuristic means about 3:1 odds heads-up. The arena's 2.26x relative win
+    rate against a field of heuristics translates to somewhat more (n = 6: a 49.8% share against
+    five heuristics is ~280 points); the Luce model assumes strength is the same whoever else is
+    at the table, and the model gains more against a table of heuristics than against a mixed
+    one. Use the ladder to rank checkpoints and the arena for head-to-head questions.
+  - The heuristic's call threshold barely matters (call <= 4 is +14, call <= 9 is -10): its
+    weakness is elsewhere, which is what ROADMAP 1.3 is for.
+
 ## 2026-12-24 · base: the first full run, to convergence
 
 - **Commit:** `1d3ef8f` (run started right after it). **Rules:** `standard`, deck-only draws.
