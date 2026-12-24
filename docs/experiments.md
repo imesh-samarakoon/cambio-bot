@@ -5,6 +5,48 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-24 · the network attends only to card positions: same strength, half the time (ROADMAP 2.2)
+
+- **Commit:** `d301156` (stamped: `cambio info runs/base-packed`). **Config:**
+  `configs/train/base.yml` unchanged, run as `base-packed`, same seed as base.
+  **What changed:** empty slots and absent seats are masked out of attention, and the trunk runs
+  on the positions that hold a card, packed to the longest row of the batch (`skip_empty`). In
+  base's games a decision has 13 card positions of 48 on average (25 at most), and no legal
+  action points at an empty slot. Packing is the same function as masking (tested, gradients
+  included); masking itself changes what the network computes, so it was retrained. Checkpoints
+  saved before load with `skip_empty=False` and play as trained (base, base-v1, the ladder's
+  milestones).
+- **What else was tried, on one 4,096 minibatch on MPS** (fwd+bwd of the 2-layer trunk, 395 ms):
+  float16 autocast 391 ms, bfloat16 423 ms, `torch.compile` 385 ms: no gain. Time is linear in
+  the token count (33 tokens: 267 ms), so fewer tokens is the lever.
+- **Time** (iterations 46-500, machine idle):
+
+  | | base | base-packed |
+  |---|---|---|
+  | whole run | ~45 min | **23 min** |
+  | update, per decision | 232 µs | 120 µs |
+  | rollouts, per decision | 84 µs | 40 µs |
+  | rollouts, decisions/s | ~14,000 | ~27,000 |
+  | in-training evaluation | ~3.4 s | ~1.3 s |
+
+  The update is still ~70% of an iteration (2.0 s of 2.8 s); rollouts 0.7 s.
+- **Strength, same seeds as base, 2,000 games per size** (relative win rate):
+
+  | matchup | n=2 | n=3 | n=4 | n=5 | n=6 | mean | base mean |
+  |---|---|---|---|---|---|---|---|
+  | vs heuristic field | 1.49 | 1.95 | 2.26 | 2.73 | 3.03 | **2.29** | 2.30 |
+  | vs careful field | 1.07 | 1.16 | 1.15 | 1.17 | 1.19 | **1.15** | 1.15 |
+  | careful in its field | 0.95 | 0.84 | 0.90 | 0.81 | 0.88 | 0.88 | 0.88 |
+  | vs random field | 1.88 | 2.66 | 3.59 | 4.39 | 5.18 | **3.54** | 3.51 |
+
+- **Ladder** (`runs/base-packed/ladder.json`, the gauntlet unchanged since base): base-packed@50:
+  1040, 100: 1104, 150: 1169, 200: 1187, 250: 1187, 300: 1207, 350: 1219, 400: 1208, 450:
+  1215, **500: 1215** (± 5; base@500 was 1212). The in-training curve against careful tracked
+  base's within its noise throughout.
+- **Reading:** same strength by every measure, at half the wall time. Packing is the default
+  for new runs. Heads-up against careful is 1.07 again, so base's 1.07 was not one
+  trajectory's luck. `runs/base` stays the reference run; base-packed is its equal.
+
 ## 2026-12-24 · where a training iteration's time goes (ROADMAP 2.1)
 
 - **Commit:** `5606d93`. **Command:** `cambio profile --checkpoint runs/base/latest.pt
