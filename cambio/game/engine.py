@@ -62,7 +62,9 @@ class View:
 
     ``memory`` maps ``(rel_seat, slot) -> card``. ``occupied[rel_seat][slot]`` says whether a
     card is there (visible on the table). ``held`` is the card in your hand (or -1).
-    ``selected`` is the position you chose in an earlier step of a multi-step power.
+    ``selected`` is the position you chose in an earlier step of a multi-step power (your own
+    card, for a switch or a king). ``looked`` is the opponent card a king let you look at, while
+    you decide whether to swap (phase KING_DECIDE).
     ``pending`` is the new card you are deciding whether to keep (phase FORGET).
     """
 
@@ -81,6 +83,7 @@ class View:
     caller_seat: int  # relative seat of the Cambio caller, or -1
     turn: int
     selected: tuple[int, int] | None
+    looked: tuple[int, int] | None
     pending: tuple[tuple[int, int], int] | None
     legal: tuple[int, ...]
     memory_cap: int | None
@@ -219,9 +222,11 @@ class Game:
             tuple(c >= 0 for c in self.hands[(p + rs) % n]) for rs in range(n)
         )
         mem = {(self.rel(o, p), s): c for (o, s), c in self.mem[p].items()}
-        sel = None
+        sel = looked = None
         if self.actor == p and self.sel is not None:
             sel = (self.rel(self.sel[0], p), self.sel[1])
+        if self.actor == p and self.phase == Phase.KING_DECIDE:
+            looked = (self.rel(self.sel2[0], p), self.sel2[1])
         pending = None
         if self.phase == Phase.FORGET and self.forget_queue[0][0] == p:
             _, o, s, c = self.forget_queue[0]
@@ -244,6 +249,7 @@ class Game:
             caller_seat=self.rel(self.caller, p) if self.caller >= 0 else -1,
             turn=self.turns,
             selected=sel,
+            looked=looked,
             pending=pending,
             legal=tuple(self.legal_actions()) if self.actor == p else (),
             memory_cap=self.cap[p],

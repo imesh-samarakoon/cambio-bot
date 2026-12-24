@@ -184,6 +184,9 @@ def test_black_king_looks_at_two_then_may_swap():
     assert g.mem[0][(0, 2)] == card("Q") and g.phase == Phase.KING_OTHER
     g.step(A.slot_action(1, 2))
     assert g.mem[0][(1, 2)] == card("A") and g.phase == Phase.KING_DECIDE
+    v = g.view(0)
+    assert v.selected == (0, 2) and v.looked == (1, 2)  # which swap is on offer
+    assert g.view(1).looked is None
     g.step(A.CONFIRM)
     assert g.hands[0][2] == card("A") and g.hands[1][2] == card("Q")
 

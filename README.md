@@ -34,7 +34,7 @@ this, `cambio sample runs/<name>` makes the games from its checkpoints.
 ```
 cambio/game/    the rules (rules.py + presets/) and the one engine that plays them
 cambio/env/     View -> tensors (encode.py); many games at once (runner.py)
-cambio/agents/  random, heuristic, neural
+cambio/agents/  random, heuristic, careful (a strong hand-written player), neural
 cambio/nn/      the network: a transformer over card positions
 cambio/train/   PPO self-play: rollout workers, league, checkpoints, metrics
 cambio/eval/    the arena (win rate by table size); sample games, the terminal reviewer, curves
