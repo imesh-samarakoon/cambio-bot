@@ -1,4 +1,5 @@
-"""Command line: ``cambio bench | play | eval | ladder | train | sample | review | plot | info``."""
+"""Command line: ``cambio bench | play | eval | ladder | train | exploit | sample | review | plot |
+info``."""
 
 from __future__ import annotations
 
@@ -91,6 +92,37 @@ def cmd_train(args):
         overrides["iterations"] = args.iterations
     cfg = load_config(args.config, **overrides)
     train(cfg, resume=args.resume)
+
+
+def cmd_exploit(args):
+    """ROADMAP 3.4: train a fresh best response to a frozen agent, then score it against that
+    agent. Its relative win rate is the exploitability proxy: 1.0 = no better than parity."""
+    import json
+    from pathlib import Path
+
+    from cambio.agents.neural import NeuralAgent
+    from cambio.eval.arena import evaluate
+    from cambio.train.config import load_config
+    from cambio.train.ppo import train
+
+    target = args.target
+    p = Path(target)
+    label = f"{p.parent.name}-{p.stem}" if target.endswith(".pt") else target.replace(":", "-")
+    overrides = {"name": args.name or f"exploit-{label}", "train_vs": target,
+                 "eval_opponent": target, "seed": args.seed}
+    if args.iterations:
+        overrides["iterations"] = args.iterations
+    cfg = load_config(args.config, **overrides)
+    model = train(cfg)
+    rules = load_rules(cfg.rules, **cfg.rules_overrides)
+    br = NeuralAgent(model.cpu().eval(), rules.values, discard_counts=cfg.discard_counts, seed=1)
+    ev = evaluate(br, make_agent(target, rules, seed=2), rules, games_per_size=args.games)
+    print(f"\nbest response ({cfg.iterations} iterations) vs a field of {target}:")
+    print(ev.table())
+    out = cfg.out / "exploit.json"
+    out.write_text(json.dumps({"target": target, "iterations": cfg.iterations,
+                               "games_per_size": args.games, **ev.as_dict()}, indent=2))
+    print(f"wrote {out}")
 
 
 def cmd_profile(args):
@@ -308,6 +340,16 @@ def main(argv=None):
     t.add_argument("--iterations", type=int)
     t.add_argument("--resume")
     t.set_defaults(fn=cmd_train)
+
+    ex = sub.add_parser("exploit", help="exploitability proxy: train a best response to a frozen "
+                        "agent and score it against that agent")
+    ex.add_argument("target", help="the frozen agent: a checkpoint, or careful, heuristic, ...")
+    ex.add_argument("--config", default="configs/train/base.yml")
+    ex.add_argument("--iterations", type=int, default=200)
+    ex.add_argument("--games", type=int, default=1000, help="final evaluation, per table size")
+    ex.add_argument("--seed", type=int, default=0)
+    ex.add_argument("--name")
+    ex.set_defaults(fn=cmd_exploit)
 
     pr = sub.add_parser("profile", help="where a training iteration's time goes")
     pr.add_argument("--config", default="configs/train/base.yml")

@@ -188,11 +188,12 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
     try:
         def submit():  # one iteration's games, with the weights the model has now
             weights = _cpu_state(model)
-            picks = [league.pick(rng) for _ in range(cfg.workers)]
+            picks = [None if cfg.train_vs else league.pick(rng) for _ in range(cfg.workers)]
             main = [pool_ex.submit(collect, {
-                "cfg": task_cfg, "weights": weights, "games": cfg.games_per_iter // cfg.workers,
+                "cfg": {**task_cfg, "league_frac": 1.0} if cfg.train_vs else task_cfg,
+                "weights": weights, "games": cfg.games_per_iter // cfg.workers,
                 "seed": rng.getrandbits(48),
-                "opponent": e.weights if e else None,
+                "opponent": cfg.train_vs or (e.weights if e else None),
                 "size_weights": curriculum.weights() if cfg.size_curriculum else None,
             }) for e in picks]
             expl = []
@@ -263,7 +264,10 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
                 **({"entropy_coef": now["entropy"]} if cfg.entropy_final is not None else {}),
             }
             rec.update(league.summary())
-            if (it + 1) % cfg.snapshot_every == 0:
+            if cfg.train_vs:   # the opponent's results: how far this run has got against it
+                g = batch["league_games"]
+                rec["train_vs_x"] = round(float((batch["league_x"] * g).sum() / max(g.sum(), 1)), 3)
+            elif (it + 1) % cfg.snapshot_every == 0:
                 league.add(f"main@{it + 1}", _cpu_state(model))
             if exploiter is not None and (it + 1) % cfg.exploiter_every == 0:
                 league.add(f"exploiter@{it + 1}", _cpu_state(exploiter))

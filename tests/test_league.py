@@ -82,3 +82,22 @@ def test_training_with_pfsp_and_an_exploiter(tmp_path):
     # snapshots join from the first iteration, the exploiter's every second
     assert "league_x" not in recs[0] and "league_x" in recs[1]
     assert all(0.0 <= r["league_x"] <= 1.0 for r in recs[1:])
+
+
+@pytest.mark.slow
+def test_exploit_trains_a_best_response_to_a_frozen_agent(tmp_path, capsys, monkeypatch):
+    from pathlib import Path
+
+    from cambio.cli import main
+
+    smoke = str(Path("configs/train/smoke.yml").resolve())
+    monkeypatch.chdir(tmp_path)                 # the run goes to tmp_path/runs/br
+    main(["exploit", "random", "--config", smoke, "--iterations", "2", "--games", "4",
+          "--name", "br"])
+    assert "best response (2 iterations) vs a field of random" in capsys.readouterr().out
+    res = json.loads((tmp_path / "runs" / "br" / "exploit.json").read_text())
+    assert res["target"] == "random" and res["rel_mean"] > 0
+    lines = (tmp_path / "runs" / "br" / "metrics.jsonl").read_text().splitlines()
+    recs = [json.loads(x) for x in lines]
+    assert all("train_vs_x" in r and "league_x" not in r for r in recs)
+    assert "vs_random_rel_mean" in recs[-1]

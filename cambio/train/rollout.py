@@ -14,6 +14,7 @@ import numpy as np
 import torch
 
 from cambio.agents.neural import NeuralAgent
+from cambio.agents.specs import make_agent
 from cambio.env.runner import play
 from cambio.game import Game, load_rules
 from cambio.game import actions as A
@@ -36,7 +37,9 @@ def collect(task: dict) -> dict:
     learner = NeuralAgent(net, rules.values, record=True, discard_counts=cfg["discard_counts"],
                           seed=task["seed"])
     opp = None
-    if task.get("opponent") is not None:
+    if isinstance(task.get("opponent"), str):   # a fixed opponent by spec: careful, x.pt, ...
+        opp = make_agent(task["opponent"], rules, seed=task["seed"] + 1)
+    elif task.get("opponent") is not None:
         onet = CambioNet(NetConfig(**cfg["net"]))
         onet.load_state_dict(task["opponent"])
         onet.eval()
