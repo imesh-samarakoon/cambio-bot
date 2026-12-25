@@ -53,6 +53,14 @@ class TrainConfig:
     snapshot_every: int = 10
     pool_size: int = 20
     league_frac: float = 0.25  # share of games where one learner seat faces a snapshot field
+    # prioritized fictitious self-play (league.py): pick a snapshot with weight (1 - x) ** pfsp,
+    # x the learner's head-to-head chance against it; 0 = uniform over the pool
+    pfsp: float = 0.0
+    # an exploiter: a second network trained only against the learner, on exploiter_frac x
+    # games_per_iter extra games per iteration; every exploiter_every iterations it joins the
+    # pool and restarts from the learner's weights. 0 = none
+    exploiter_frac: float = 0.0
+    exploiter_every: int = 50
     # evaluation
     eval_every: int = 10
     eval_games: int = 120  # per table size

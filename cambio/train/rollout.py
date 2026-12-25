@@ -18,6 +18,7 @@ from cambio.env.runner import play
 from cambio.game import Game, load_rules
 from cambio.game import actions as A
 from cambio.nn.model import CambioNet, NetConfig
+from cambio.train.league import head_to_head
 
 
 def _init_worker():
@@ -42,7 +43,7 @@ def collect(task: dict) -> dict:
         opp = NeuralAgent(onet, rules.values, discard_counts=cfg["discard_counts"],
                           seed=task["seed"] + 1, name="snapshot")
 
-    games, seats = [], []
+    games, seats, league = [], [], []   # league: (game index, the learner's seat)
     weights = task.get("size_weights")   # the curriculum's (None: uniform)
     for _ in range(task["games"]):
         n = rng.choices(cfg["players"], weights)[0] if weights else rng.choice(cfg["players"])
@@ -50,11 +51,16 @@ def collect(task: dict) -> dict:
         games.append(Game(rules, n, seed=rng.getrandbits(48), memory=mem))
         if opp is not None and rng.random() < cfg["league_frac"]:
             me = rng.randrange(n)
+            league.append((len(games) - 1, me))
             seats.append([learner if p == me else opp for p in range(n)])
         else:
             seats.append([learner] * n)
     play(games, seats)
     out = _to_batch(learner.buffer, games, cfg["gae_lambda"])
+    # how the learner fared against the snapshot: its mean head-to-head chance per league game
+    xs = [head_to_head(games[i].shares[me], games[i].n) for i, me in league]
+    out["league_x"] = np.asarray([sum(xs) / len(xs) if xs else 0.0])
+    out["league_games"] = np.asarray([len(xs)])
     out["play_s"] = np.asarray([time.perf_counter() - t0])
     return out
 

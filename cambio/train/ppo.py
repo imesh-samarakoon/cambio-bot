@@ -30,6 +30,7 @@ from cambio.nn.model import CambioNet, NetConfig, load, save
 from cambio.stamp import stamp
 from cambio.train.config import TrainConfig
 from cambio.train.curriculum import SizeCurriculum
+from cambio.train.league import League
 from cambio.train.rollout import _init_worker, collect
 
 
@@ -163,7 +164,15 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
     run_stamp = _stamp_run(out, rules, cfg, start_iter, resume)
     model.to(device).eval()
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr)
-    pool: list[dict] = []
+    league = League(cfg.pool_size, cfg.pfsp)
+    # the exploiter (ROADMAP 3.3): a second network trained only to beat the learner, from the
+    # learner's weights; every exploiter_every iterations it joins the pool and starts again
+    exploiter = exploiter_opt = None
+    if cfg.exploiter_frac:
+        exploiter = CambioNet(NetConfig(**model.config_dict()))
+        exploiter.load_state_dict(model.state_dict())
+        exploiter.to(device).eval()
+        exploiter_opt = torch.optim.AdamW(exploiter.parameters(), lr=cfg.lr)
     curriculum = SizeCurriculum(cfg.players, cfg.size_curriculum, cfg.curriculum_ema)
     task_cfg = cfg.as_dict()
     task_cfg["net"] = model.config_dict()
@@ -179,12 +188,23 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
     try:
         def submit():  # one iteration's games, with the weights the model has now
             weights = _cpu_state(model)
-            return [pool_ex.submit(collect, {
+            picks = [league.pick(rng) for _ in range(cfg.workers)]
+            main = [pool_ex.submit(collect, {
                 "cfg": task_cfg, "weights": weights, "games": cfg.games_per_iter // cfg.workers,
                 "seed": rng.getrandbits(48),
-                "opponent": rng.choice(pool) if pool else None,
+                "opponent": e.weights if e else None,
                 "size_weights": curriculum.weights() if cfg.size_curriculum else None,
-            }) for _ in range(cfg.workers)]
+            }) for e in picks]
+            expl = []
+            if exploiter is not None:   # the exploiter takes one seat, the learner the rest
+                ew, per = _cpu_state(exploiter), round(cfg.games_per_iter * cfg.exploiter_frac)
+                expl = [pool_ex.submit(collect, {
+                    "cfg": {**task_cfg, "league_frac": 1.0}, "weights": ew,
+                    "games": max(per // cfg.workers, 1), "seed": rng.getrandbits(48),
+                    "opponent": weights,
+                    "size_weights": curriculum.weights() if cfg.size_curriculum else None,
+                }) for _ in range(cfg.workers)]
+            return main, [e.id if e else None for e in picks], expl
 
         def write(rec: dict, evals) -> None:
             if evals is not None:
@@ -205,8 +225,13 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
             t0 = time.time()
             if pending is None:
                 pending = submit()
-            parts = [f.result() for f in pending]
+            main_f, picked, expl_f = pending
+            parts = [f.result() for f in main_f]
             batch = {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
+            for id_, p in zip(picked, parts, strict=True):
+                if id_ is not None:
+                    league.record(id_, float(p["league_x"][0]), int(p["league_games"][0]))
+            eparts = [f.result() for f in expl_f]
             # overlap: the workers play the next batch with these weights while the learner
             # updates them (one update of policy lag; PPO's ratio uses the recorded logp)
             pending = submit() if cfg.overlap and it < last else None
@@ -215,6 +240,16 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
             for group in opt.param_groups:
                 group["lr"] = now["lr"]
             stats = ppo_update(model, opt, batch, replace(cfg, entropy=now["entropy"]), device)
+            if eparts:
+                for group in exploiter_opt.param_groups:
+                    group["lr"] = now["lr"]
+                ebatch = {k: np.concatenate([p[k] for p in eparts]) for k in eparts[0]}
+                estats = ppo_update(exploiter, exploiter_opt, ebatch,
+                                    replace(cfg, entropy=now["entropy"]), device)
+                g = ebatch["league_games"]
+                x = float((ebatch["league_x"] * g).sum() / max(g.sum(), 1))
+                stats["exploiter_x"] = round(x, 3)   # its head-to-head chance against the learner
+                stats["exploiter_v_loss"] = estats["v_loss"]
             t2 = time.time()
             n_dec = len(batch["action"])
             play_s = float(batch["play_s"].max())  # the slowest worker's own time
@@ -227,9 +262,13 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
                 **({"lr": now["lr"]} if cfg.lr_final is not None else {}),
                 **({"entropy_coef": now["entropy"]} if cfg.entropy_final is not None else {}),
             }
+            rec.update(league.summary())
             if (it + 1) % cfg.snapshot_every == 0:
-                pool.append(_cpu_state(model))
-                pool = pool[-cfg.pool_size:]
+                league.add(f"main@{it + 1}", _cpu_state(model))
+            if exploiter is not None and (it + 1) % cfg.exploiter_every == 0:
+                league.add(f"exploiter@{it + 1}", _cpu_state(exploiter))
+                exploiter.load_state_dict(model.state_dict())
+                exploiter_opt = torch.optim.AdamW(exploiter.parameters(), lr=cfg.lr)
             if (it + 1) % cfg.eval_every == 0:
                 # scored in the worker pool, one table size per task, queued behind the next
                 # rollouts: it plays while the learner updates. The record waits for it.
