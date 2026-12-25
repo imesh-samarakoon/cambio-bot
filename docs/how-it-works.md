@@ -98,6 +98,29 @@ swap. Slams happen out of turn, between other players' moves.
 The network is a **transformer**, the same kind of machinery behind modern language models, used
 here on cards instead of words.
 
+```mermaid
+flowchart TB
+    subgraph IN["What the player can see right now"]
+        direction LR
+        S["Summary sheet<br/>kind of decision, held card,<br/>discard counts, who called, ..."]
+        C1["Card tile: my slot 0<br/>a 3, I know it"]
+        C2["Card tile: my slot 1<br/>unknown"]
+        C3["Card tile: left player's slot 2<br/>unknown"]
+        CN["... one tile for every<br/>card on the table"]
+    end
+    IN --> E["Each tile becomes 64 numbers,<br/>plus where it sits: whose card, which slot"]
+    E --> L1["Layer 1<br/>attention: every tile looks at every other tile, 4 threads at once,<br/>then each tile digests what it gathered on its own"]
+    L1 --> L2["Layer 2<br/>the same again, on the updated tiles"]
+    L2 --> OS["The summary sheet,<br/>now informed by the whole table"]
+    L2 --> OC["Every card tile,<br/>now informed by the whole table"]
+    OS --> M1["Scores for the plain moves<br/>draw, call Cambio, throw, pass, confirm"]
+    OS --> W["Each player's chance of winning<br/>used while learning"]
+    OC --> M2["A pick-me score on every card"]
+    M1 --> P["Cross out the illegal moves,<br/>turn the scores into probabilities"]
+    M2 --> P
+    P --> A["The move"]
+```
+
 1. **Every tile becomes a list of numbers.** Each card position (and the summary sheet) is turned
    into 64 numbers that describe it. Empty positions are left out.
 2. **The tiles look at each other.** In each **layer**, every tile asks "which other tiles matter
@@ -116,6 +139,25 @@ here on cards instead of words.
    probabilities ("70% put it here, 25% throw it, 5% put it there"), and the move is drawn from
    them. While practising this keeps it trying things; a well-trained network is usually very
    sure.
+
+**What attention looks like, on one decision.** A black king has shown the player one of its own
+cards (a 9) and an opponent's (a 4), and it must decide whether to swap them. The decision is read
+from the summary sheet, so the sheet has to pull in those two cards and weigh them against each
+other; the rest of the table matters much less here. Nobody tells it which tiles to look at: how
+strongly each tile attends to each other tile is itself learned, decision by decision.
+
+```mermaid
+flowchart LR
+    K1["My card the king showed me:<br/>a 9"] ==>|strong| S["Summary sheet<br/>swap or keep?"]
+    K2["Their card the king showed me:<br/>a 4"] ==>|strong| S
+    K3["My other cards"] -.->|weak| S
+    K4["Other players' cards"] -.->|weak| S
+```
+
+With only two layers and 64 numbers per tile, there is a limit to how much can be gathered into
+one place. Our measurements found exactly that at the king's swap: the two card tiles knew
+perfectly well which card was lower, but the summary sheet only partly did (one of the things
+being tested below gives that decision to the card tiles themselves).
 
 **It also predicts who will win.** Beside the move scores, the summary sheet estimates each
 player's chance of winning from here. This is not used to pick moves directly; it is how the
@@ -181,6 +223,20 @@ These are built and training; each will be kept only if it makes the player meas
   where it is and how it got there, and **who has looked at each card** since it arrived (who
   knows it, never what it is). These are the cues a person reads to guess "that player kept the
   card they drew, it's probably low" or "they've been shedding cards, they're about to call".
+
+  *How does the network make use of all that?* Nothing tells it what any of the history means.
+  The history is simply more information written on each card tile, so it flows through the same
+  machinery as everything else: it is folded into the tile's 64 numbers, and through attention
+  any tile, or the summary sheet, can pick it up. Whether a cue gets used is decided by practice:
+  if reading "that card was kept from a draw two turns ago" leads to better decisions (or, with
+  the belief heads, to better guesses of what that card is), the numbers shift to read it, and
+  if it never helps, it is ignored. Three things limit how much is absorbed: room (64 numbers per
+  tile and two layers have to carry a lot), feedback (each cue is worth a little per game, in a
+  game full of luck, so it takes many games to learn), and the window (only the last three turns
+  are written down). The belief heads help with the feedback: every hidden card gives a clear
+  right-or-wrong answer every turn, instead of one noisy result per game. We will see it work by
+  whether the history network guesses hidden cards better than one without history, whether it
+  wins more, and in behaviour checks.
 - **Behaviour checks.** `cambio keep` asks whether the network holds on to a high card while it
   could still slam it later (copies of that rank still to be played) and lets it go once the
   copies are gone. The current network already does this a little; careful does not.
