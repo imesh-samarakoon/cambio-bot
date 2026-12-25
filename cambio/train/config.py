@@ -18,6 +18,11 @@ class TrainConfig:
     rules: str = "standard"
     rules_overrides: dict = field(default_factory=dict)
     players: list[int] = field(default_factory=lambda: [2, 3, 4, 5, 6])  # sampled per game
+    # table-size curriculum (curriculum.py): 0 samples sizes uniformly; s in (0, 1] gives a share s
+    # of games to sizes by how far each is behind the best one (in-training eval, smoothed by
+    # curriculum_ema per evaluation), the rest uniformly
+    size_curriculum: float = 0.0
+    curriculum_ema: float = 0.3
     memory: list[int | None] = field(default_factory=lambda: [None])  # sampled per seat
     discard_counts: bool = True  # may agents see the discard pile's contents?
     # the network

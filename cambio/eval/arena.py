@@ -44,6 +44,12 @@ class EvalResult:
     def mean_relative(self) -> float:
         return sum(r.relative for r in self.by_n.values()) / max(len(self.by_n), 1)
 
+    @property
+    def worst(self) -> tuple[int, float]:
+        """The table size where the candidate does worst, and its relative win rate."""
+        n = min(self.by_n, key=lambda k: self.by_n[k].relative)
+        return n, self.by_n[n].relative
+
     def table(self) -> str:
         lines = ["  n  games  win%   rel   (±)    score  opp"]
         for n, r in sorted(self.by_n.items()):
@@ -52,11 +58,16 @@ class EvalResult:
                 f"{r.stderr:4.2f}  {r.score:5.1f}  {r.opp_score:4.1f}"
             )
         lines.append(f"  mean relative win rate: {self.mean_relative:.3f}")
+        if self.by_n:
+            n, rel = self.worst
+            lines.append(f"  worst size: n={n} at {rel:.3f}")
         return "\n".join(lines)
 
     def as_dict(self) -> dict:
         out = {f"rel_n{n}": r.relative for n, r in self.by_n.items()}
         out["rel_mean"] = self.mean_relative
+        if self.by_n:
+            out["rel_worst"] = self.worst[1]
         return out
 
 

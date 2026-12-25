@@ -43,8 +43,9 @@ def collect(task: dict) -> dict:
                           seed=task["seed"] + 1, name="snapshot")
 
     games, seats = [], []
+    weights = task.get("size_weights")   # the curriculum's (None: uniform)
     for _ in range(task["games"]):
-        n = rng.choice(cfg["players"])
+        n = rng.choices(cfg["players"], weights)[0] if weights else rng.choice(cfg["players"])
         mem = [rng.choice(cfg["memory"]) for _ in range(n)]
         games.append(Game(rules, n, seed=rng.getrandbits(48), memory=mem))
         if opp is not None and rng.random() < cfg["league_frac"]:

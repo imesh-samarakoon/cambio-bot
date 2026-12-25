@@ -29,6 +29,7 @@ from cambio.game import load_rules
 from cambio.nn.model import CambioNet, NetConfig, load, save
 from cambio.stamp import stamp
 from cambio.train.config import TrainConfig
+from cambio.train.curriculum import SizeCurriculum
 from cambio.train.rollout import _init_worker, collect
 
 
@@ -163,6 +164,7 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
     model.to(device).eval()
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr)
     pool: list[dict] = []
+    curriculum = SizeCurriculum(cfg.players, cfg.size_curriculum, cfg.curriculum_ema)
     task_cfg = cfg.as_dict()
     task_cfg["net"] = model.config_dict()
     eval_key = "vs_" + cfg.eval_opponent.split(":")[0].replace(".pt", "").replace("/", "_")
@@ -181,6 +183,7 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
                 "cfg": task_cfg, "weights": weights, "games": cfg.games_per_iter // cfg.workers,
                 "seed": rng.getrandbits(48),
                 "opponent": rng.choice(pool) if pool else None,
+                "size_weights": curriculum.weights() if cfg.size_curriculum else None,
             }) for _ in range(cfg.workers)]
 
         def write(rec: dict, evals) -> None:
@@ -188,6 +191,10 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
                 ev = EvalResult({r.n: r for r, _ in (f.result() for f in evals)})
                 rec.update({f"{eval_key}_{k}": round(v, 3) for k, v in ev.as_dict().items()})
                 rec["eval_s"] = round(max(dt for _, dt in (f.result() for f in evals)), 2)
+                if cfg.size_curriculum:   # the games submitted from now on sample by the new gaps
+                    curriculum.update({n: r.relative for n, r in ev.by_n.items()})
+                    weights = zip(curriculum.sizes, curriculum.weights(), strict=True)
+                    rec.update({f"size_w_n{n}": round(w, 3) for n, w in weights})
             log.write(json.dumps(rec) + "\n")
             log.flush()
             print(_line(rec), flush=True)
@@ -271,4 +278,7 @@ def _line(rec: dict) -> str:
     for k, v in rec.items():
         if k.startswith("vs_") and k.endswith("_rel_mean"):
             s += f"  | {k[3:-9]} rel {v:.3f}"
+            worst = rec.get(k[:-4] + "worst")
+            if worst is not None:
+                s += f" (worst {worst:.3f})"
     return s
