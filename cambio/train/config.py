@@ -61,6 +61,10 @@ class TrainConfig:
     # pool and restarts from the learner's weights. 0 = none
     exploiter_frac: float = 0.0
     exploiter_every: int = 50
+    # a fixed opponent instead of the league (an agent spec: careful, runs/x/latest.pt): every
+    # game is one learner seat against a field of it, and no snapshots are kept. With
+    # eval_opponent the same, the run is a best response to it (cambio exploit, ROADMAP 3.4)
+    train_vs: str | None = None
     # evaluation
     eval_every: int = 10
     eval_games: int = 120  # per table size

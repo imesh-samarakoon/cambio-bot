@@ -146,7 +146,9 @@ def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device, lap=_nolap) ->
     return out
 
 
-def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
+def train(cfg: TrainConfig, resume: str | None = None, init: str | None = None) -> CambioNet:
+    """Train from scratch; from a checkpoint's weights at iteration 0 (``init``: a warm start,
+    e.g. a best response that begins as its target); or on from a checkpoint (``resume``)."""
     torch.manual_seed(cfg.seed)
     rng = random.Random(cfg.seed)
     device = torch.device(_device(cfg.device))
@@ -159,9 +161,11 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
     if resume:
         model, ckpt = load(resume)
         start_iter = ckpt.get("iteration", 0)
+    elif init:
+        model, _ = load(init)
     else:
         model = CambioNet(cfg.net)
-    run_stamp = _stamp_run(out, rules, cfg, start_iter, resume)
+    run_stamp = _stamp_run(out, rules, cfg, start_iter, resume, init)
     model.to(device).eval()
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr)
     league = League(cfg.pool_size, cfg.pfsp)
@@ -188,11 +192,12 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
     try:
         def submit():  # one iteration's games, with the weights the model has now
             weights = _cpu_state(model)
-            picks = [league.pick(rng) for _ in range(cfg.workers)]
+            picks = [None if cfg.train_vs else league.pick(rng) for _ in range(cfg.workers)]
             main = [pool_ex.submit(collect, {
-                "cfg": task_cfg, "weights": weights, "games": cfg.games_per_iter // cfg.workers,
+                "cfg": {**task_cfg, "league_frac": 1.0} if cfg.train_vs else task_cfg,
+                "weights": weights, "games": cfg.games_per_iter // cfg.workers,
                 "seed": rng.getrandbits(48),
-                "opponent": e.weights if e else None,
+                "opponent": cfg.train_vs or (e.weights if e else None),
                 "size_weights": curriculum.weights() if cfg.size_curriculum else None,
             }) for e in picks]
             expl = []
@@ -263,7 +268,10 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
                 **({"entropy_coef": now["entropy"]} if cfg.entropy_final is not None else {}),
             }
             rec.update(league.summary())
-            if (it + 1) % cfg.snapshot_every == 0:
+            if cfg.train_vs:   # the opponent's results: how far this run has got against it
+                g = batch["league_games"]
+                rec["train_vs_x"] = round(float((batch["league_x"] * g).sum() / max(g.sum(), 1)), 3)
+            elif (it + 1) % cfg.snapshot_every == 0:
                 league.add(f"main@{it + 1}", _cpu_state(model))
             if exploiter is not None and (it + 1) % cfg.exploiter_every == 0:
                 league.add(f"exploiter@{it + 1}", _cpu_state(exploiter))
@@ -299,11 +307,13 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
     return model
 
 
-def _stamp_run(out, rules, cfg: TrainConfig, start_iter: int, resume: str | None) -> dict:
+def _stamp_run(out, rules, cfg: TrainConfig, start_iter: int, resume: str | None,
+               init: str | None = None) -> dict:
     """Append this start's stamp to ``run.json`` (a resumed run gets one per start, since the
     code may have changed in between) and return it, for the checkpoints."""
     s = stamp(rules, json.loads(json.dumps(cfg.as_dict(), default=str)),
-              start_iteration=start_iter, resumed_from=str(resume) if resume else None)
+              start_iteration=start_iter, resumed_from=str(resume) if resume else None,
+              initialized_from=str(init) if init else None)
     path = out / "run.json"
     runs = json.loads(path.read_text())["stamps"] if path.exists() else []
     path.write_text(json.dumps({"stamps": [*runs, s]}, indent=2))

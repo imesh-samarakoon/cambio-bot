@@ -1,4 +1,5 @@
-"""Command line: ``cambio bench | play | eval | ladder | train | sample | review | plot | info``."""
+"""Command line: ``cambio bench | play | eval | ladder | train | exploit | sample | review | plot |
+info``."""
 
 from __future__ import annotations
 
@@ -91,6 +92,44 @@ def cmd_train(args):
         overrides["iterations"] = args.iterations
     cfg = load_config(args.config, **overrides)
     train(cfg, resume=args.resume)
+
+
+def cmd_exploit(args):
+    """ROADMAP 3.4: train a fresh best response to a frozen agent, then score it against that
+    agent. Its relative win rate is the exploitability proxy: 1.0 = no better than parity.
+
+    The best response starts from the target's own weights when the target is a checkpoint
+    (so it begins at exactly 1.0 and every gain is something it found), from ``--init`` if
+    given, or fresh with ``--fresh``. A fresh one trains only its own seat, about a quarter of
+    the data a self-play run gets per iteration, and stays below parity at any affordable
+    budget (docs/experiments.md)."""
+    import json
+    from pathlib import Path
+
+    from cambio.agents.neural import NeuralAgent
+    from cambio.eval.arena import evaluate
+    from cambio.train.config import load_config
+    from cambio.train.ppo import train
+
+    target = args.target
+    p = Path(target)
+    label = f"{p.parent.name}-{p.stem}" if target.endswith(".pt") else target.replace(":", "-")
+    overrides = {"name": args.name or f"exploit-{label}", "train_vs": target,
+                 "eval_opponent": target, "seed": args.seed}
+    if args.iterations:
+        overrides["iterations"] = args.iterations
+    cfg = load_config(args.config, **overrides)
+    init = None if args.fresh else args.init or (target if target.endswith(".pt") else None)
+    model = train(cfg, init=init)
+    rules = load_rules(cfg.rules, **cfg.rules_overrides)
+    br = NeuralAgent(model.cpu().eval(), rules.values, discard_counts=cfg.discard_counts, seed=1)
+    ev = evaluate(br, make_agent(target, rules, seed=2), rules, games_per_size=args.games)
+    print(f"\nbest response ({cfg.iterations} iterations) vs a field of {target}:")
+    print(ev.table())
+    out = cfg.out / "exploit.json"
+    out.write_text(json.dumps({"target": target, "init": init, "iterations": cfg.iterations,
+                               "games_per_size": args.games, **ev.as_dict()}, indent=2))
+    print(f"wrote {out}")
 
 
 def cmd_profile(args):
@@ -308,6 +347,18 @@ def main(argv=None):
     t.add_argument("--iterations", type=int)
     t.add_argument("--resume")
     t.set_defaults(fn=cmd_train)
+
+    ex = sub.add_parser("exploit", help="exploitability proxy: train a best response to a frozen "
+                        "agent and score it against that agent")
+    ex.add_argument("target", help="the frozen agent: a checkpoint, or careful, heuristic, ...")
+    ex.add_argument("--config", default="configs/train/base.yml")
+    ex.add_argument("--iterations", type=int, default=200)
+    ex.add_argument("--games", type=int, default=1000, help="final evaluation, per table size")
+    ex.add_argument("--seed", type=int, default=0)
+    ex.add_argument("--name")
+    ex.add_argument("--init", help="weights to start from (default: the target, if a checkpoint)")
+    ex.add_argument("--fresh", action="store_true", help="start from random weights")
+    ex.set_defaults(fn=cmd_exploit)
 
     pr = sub.add_parser("profile", help="where a training iteration's time goes")
     pr.add_argument("--config", default="configs/train/base.yml")
