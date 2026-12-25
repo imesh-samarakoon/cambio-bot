@@ -33,7 +33,7 @@ def test_encoding_sees_only_what_the_player_knows():
     for seed in range(20):
         g = _midgame(seed)
         p = g.actor
-        before = encode_batch([g.view(p)], RULES.values)
+        before = [encode_batch([g.view(p, h)], RULES.values, history=h) for h in (False, True)]
         # shuffle every card p does not know among the unknown positions and the deck
         unknown = [(o, s) for o in range(g.n) for s, c in enumerate(g.hands[o])
                    if c >= 0 and (o, s) not in g.mem[p]]
@@ -45,9 +45,10 @@ def test_encoding_sees_only_what_the_player_knows():
         for (o, s), c in zip(unknown, pool, strict=False):
             g.hands[o][s] = c
         g.deck = pool[len(unknown):]
-        after = encode_batch([g.view(p)], RULES.values)
-        for x, y in zip(before, after, strict=True):
-            np.testing.assert_array_equal(x, y)
+        after = [encode_batch([g.view(p, h)], RULES.values, history=h) for h in (False, True)]
+        for b, a in zip(before, after, strict=True):   # with and without the move history
+            for x, y in zip(b, a, strict=True):
+                np.testing.assert_array_equal(x, y)
 
 
 def test_king_decision_marks_both_cards_looked_at():

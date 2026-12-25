@@ -60,7 +60,7 @@ def cmd_play(args):
             for p in range(n):
                 print(f"   p{p} [{agents[p].name:9s}] {_hand(g, p)}  = {g.hand_value(p)}")
         actor, phase = g.actor, g.phase.name
-        a = agents[actor].act(g.view(actor))
+        a = agents[actor].act(g.view(actor, getattr(agents[actor], "history", False)))
         held = f" (holding {cards.name(g.held)})" if g.held >= 0 else ""
         print(f"   p{actor} {phase.lower():11s} {A.name(a)}{held}")
         g.step(a)

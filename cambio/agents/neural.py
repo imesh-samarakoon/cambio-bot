@@ -37,9 +37,18 @@ class NeuralAgent(Agent):
     def bind(self, games) -> None:
         self.games = games
 
+    @property
+    def history(self) -> bool:
+        """Does this network read the public move history (its views must carry it)?"""
+        return getattr(self.model.cfg, "history", False)
+
+    def encode(self, views: list[View]):
+        """The views as this network's input arrays (with the move history if it reads it)."""
+        return encode_batch(views, self.values, self.discard_counts, history=self.history)
+
     @torch.no_grad()
     def act_batch(self, views: list[View], ctx) -> list[int]:
-        slots, glob, mask, n = encode_batch(views, self.values, self.discard_counts)
+        slots, glob, mask, n = self.encode(views)
         t = [torch.from_numpy(x) for x in (slots, glob, mask, n)]
         logits, vlogits = self.model(*t)
         if self.greedy:

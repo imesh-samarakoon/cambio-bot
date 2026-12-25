@@ -18,6 +18,7 @@ Randomness comes only from ``self.rng`` (seeded), so a seed replays a game exact
 from __future__ import annotations
 
 import random
+from collections import deque
 from dataclasses import dataclass
 from enum import IntEnum
 
@@ -48,6 +49,16 @@ _MANDATORY = (
     Phase.PEEK_OWN, Phase.PEEK_OTHER, Phase.SWAP_OWN, Phase.SWAP_OTHER,
     Phase.KING_OWN, Phase.KING_OTHER,
 )
+# Public move history (ROADMAP 3.11): what each seat did on its last HIST_TURNS turns, and how
+# and when each slot got its card. All of it is public (everyone sees the moves), so a memory
+# cap does not apply to it.
+HIST_TURNS = 3
+TURN_FEATURES = ("deck", "discard", "call", "kept", "threw_drawn", "thrown_value", "peek_own",
+                 "peek_other", "blind_swap", "king", "king_swapped")
+_TF = {k: i for i, k in enumerate(TURN_FEATURES)}
+SLOT_HOW = ("dealt", "kept_deck", "from_discard", "power", "given", "penalty")
+_HOW = {k: i for i, k in enumerate(SLOT_HOW)}
+
 _POWER_PHASE = {
     "peek_own": Phase.PEEK_OWN,
     "peek_other": Phase.PEEK_OTHER,
@@ -88,6 +99,15 @@ class View:
     legal: tuple[int, ...]
     memory_cap: int | None
     max_turns: int
+    # public move history, by relative seat (3.11): each seat's last HIST_TURNS turns, newest
+    # first (each a tuple over TURN_FEATURES); the turn each slot's card arrived and how
+    # (an index into SLOT_HOW); the turn of each seat's last slam and last missed slam (-1: none).
+    # Empty unless the view was asked for them (``Game.view(p, history=True)``).
+    recent: tuple = ()
+    slot_since: tuple = ()
+    slot_how: tuple = ()
+    last_slam: tuple = ()
+    last_miss: tuple = ()
 
 
 class Game:
@@ -133,6 +153,12 @@ class Game:
         self.snap_queue: list[int] = []
         self.snap_key = None
         self.give_to: tuple[int, int] | None = None
+        self.recent = [deque(maxlen=HIST_TURNS) for _ in range(n_players)]
+        self._turn = [0.0] * len(TURN_FEATURES)
+        self.slot_since = [[0] * rules.max_hand for _ in range(n_players)]
+        self.slot_how = [[0] * rules.max_hand for _ in range(n_players)]
+        self.last_slam = [-1] * n_players
+        self.last_miss = [-1] * n_players
         self.scores: list[int] | None = None
         self.shares: list[float] | None = None
 
@@ -212,11 +238,46 @@ class Game:
             raise RuntimeError("game is over")
         if self.log is not None:
             self.log.append((self.turns, self.actor, int(self.phase), action))
-        handler = _HANDLERS[self.phase]
-        handler(self, action)
+        p, ph, cur, turns, hfd = self.actor, self.phase, self.current, self.turns, \
+            self.held_from_discard
+        before = [list(h) for h in self.hands] if ph in _MOVES_CARDS else None
+        _HANDLERS[ph](self, action)
+        self._history(p, ph, action, cur, turns, hfd, before)
         self._check_forget()
 
-    def view(self, p: int) -> View:
+    def _history(self, p, ph, a, cur, turns, hfd, before) -> None:
+        """Note the public side of one step: the turn's moves, slams, and which slots changed."""
+        f = self._turn
+        if ph == Phase.TURN_START:
+            f[_TF[{A.DRAW_DECK: "deck", A.DRAW_DISCARD: "discard"}.get(a, "call")]] = 1.0
+        elif ph == Phase.HOLD:
+            f[_TF["threw_drawn" if a == A.DISCARD else "kept"]] = 1.0
+            if self.discard:
+                f[_TF["thrown_value"]] = self.rules.value(self.discard[-1]) / 10
+        elif a != A.PASS and ph in _TURN_POWER:
+            f[_TF[_TURN_POWER[ph]]] = 1.0
+        elif ph == Phase.KING_DECIDE and a == A.CONFIRM:
+            f[_TF["king_swapped"]] = 1.0
+        elif ph == Phase.SNAP and a != A.PASS:
+            o, s = self._abs(a, p)
+            hit = before[o][s] >= 0 and self.hands[o][s] < 0
+            (self.last_slam if hit else self.last_miss)[p] = turns
+        if before is not None and a not in (A.PASS, A.DISCARD):
+            how = _MOVES_CARDS[ph]
+            if ph == Phase.HOLD and hfd:
+                how = "from_discard"
+            for o in range(self.n):
+                for s, c in enumerate(self.hands[o]):
+                    if c >= 0 and c != before[o][s]:
+                        self.slot_since[o][s] = turns
+                        self.slot_how[o][s] = _HOW[how]
+        if self.turns != turns:  # the turn ended: it joins that seat's recent turns
+            self.recent[cur].appendleft(tuple(f))
+            self._turn = [0.0] * len(TURN_FEATURES)
+
+    def view(self, p: int, history: bool = False) -> View:
+        """What p may know now; ``history`` adds the public move history (3.11), for agents
+        that read it (it costs a little per view, so only on request)."""
         n = self.n
         occ = tuple(
             tuple(c >= 0 for c in self.hands[(p + rs) % n]) for rs in range(n)
@@ -254,7 +315,16 @@ class Game:
             legal=tuple(self.legal_actions()) if self.actor == p else (),
             memory_cap=self.cap[p],
             max_turns=self.rules.max_turns_per_player * n,
+            **(self._public_history(p) if history else {}),
         )
+
+    def _public_history(self, p: int) -> dict:
+        order = [(p + rs) % self.n for rs in range(self.n)]
+        return {"recent": tuple(tuple(self.recent[o]) for o in order),
+                "slot_since": tuple(tuple(self.slot_since[o]) for o in order),
+                "slot_how": tuple(tuple(self.slot_how[o]) for o in order),
+                "last_slam": tuple(self.last_slam[o] for o in order),
+                "last_miss": tuple(self.last_miss[o] for o in order)}
 
     def hand_value(self, p: int) -> int:
         return sum(self.rules.value(c) for c in self.hands[p] if c >= 0)
@@ -528,6 +598,12 @@ class Game:
             del self.mem[obs][key]
             self.mem[obs][(o, s)] = c
 
+
+# steps that can put a card in a slot, and what that says about how it got there
+_MOVES_CARDS = {Phase.HOLD: "kept_deck", Phase.SWAP_OTHER: "power", Phase.KING_DECIDE: "power",
+                Phase.SNAP_GIVE: "given", Phase.SNAP: "penalty"}
+_TURN_POWER = {Phase.PEEK_OWN: "peek_own", Phase.PEEK_OTHER: "peek_other",
+               Phase.SWAP_OTHER: "blind_swap", Phase.KING_OTHER: "king"}
 
 _HANDLERS = {
     Phase.TURN_START: Game._on_turn_start,

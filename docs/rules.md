@@ -68,3 +68,13 @@ players can share a table) a player who learns a new card while already remember
 choose one to forget, the new card included. The network has no hidden state of its own (no
 RNN), so the cap really binds: what it knows is exactly what it chose to keep. Seeing the discard
 pile's contents below the top card is a separate switch (`discard_counts` in a training config).
+
+**Public move history** (ROADMAP 3.11) is another switch, on the network (`net.history`): each
+seat's last three turns (drew from the deck or the discard, or called; kept the card or threw it,
+and the value thrown; which power it used, and whether a king swapped), how recently it slammed or
+missed a slam, and for every slot how long its card has been there and how it got there (dealt,
+kept from a draw, taken from the discard, moved by a power, given after a slam, a penalty card).
+Everyone sees these moves, and it holds no card values, so a memory cap does not limit it: a
+capped player with history still forgets card values, but remembers how the table has been played
+recently (a fixed window, not the whole game). The engine always tracks it; a view carries it only
+when asked (`Game.view(p, history=True)`).

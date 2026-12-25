@@ -47,7 +47,7 @@ def record_game(
     while not g.over:
         p = g.actor
         agent = agents[p]
-        a = agent.act_batch([g.view(p)], [(0, p)])[0]
+        a = agent.act_batch([g.view(p, getattr(agent, "history", False))], [(0, p)])[0]
         step: dict = {"a": int(a)}
         if getattr(agent, "annotate", False) and agent.last_info:
             step["m"] = agent.last_info[0]

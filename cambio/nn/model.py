@@ -27,7 +27,7 @@ from dataclasses import asdict, dataclass
 import torch
 from torch import nn
 
-from cambio.env.encode import GLOBAL_DIM, N_TOKENS, S_LOOK, S_OCC, S_PEND, S_SEL, SLOT_DIM
+from cambio.env.encode import GLOBAL_DIM, HIST_DIM, N_TOKENS, S_LOOK, S_OCC, S_PEND, S_SEL, SLOT_DIM
 from cambio.game import actions as A
 from cambio.game import cards
 
@@ -41,6 +41,7 @@ class NetConfig:
     dropout: float = 0.0
     skip_empty: bool = True  # only card positions attend; False: every slot of a present seat
     belief: bool = False  # belief heads (3.10): each card's class, each seat's total
+    history: bool = False  # slot tokens carry the public move history (3.11; encode HIST_DIM)
 
 
 class CambioNet(nn.Module):
@@ -48,7 +49,7 @@ class CambioNet(nn.Module):
         super().__init__()
         self.cfg = cfg = cfg or NetConfig()
         d = cfg.d_model
-        self.slot_in = nn.Linear(SLOT_DIM, d)
+        self.slot_in = nn.Linear(SLOT_DIM + (HIST_DIM if cfg.history else 0), d)
         self.glob_in = nn.Linear(GLOBAL_DIM, d)
         self.seat_emb = nn.Parameter(torch.randn(A.MAX_SEATS, 1, d) * 0.02)
         self.slot_emb = nn.Parameter(torch.randn(1, A.MAX_SLOTS, d) * 0.02)
@@ -134,8 +135,10 @@ def load(path, map_location="cpu") -> tuple[CambioNet, dict]:
         raise ValueError(f"{path} was built for observation layout {built_for}, the code now "
                          f"has {observation()}: retrain, or check out commit "
                          f"{ckpt['stamp']['commit']}")
-    # saved before skip_empty existed: every slot of a present seat attended
-    model = CambioNet(NetConfig(**{"skip_empty": False, "belief": False, **ckpt["config"]}))
+    # saved before skip_empty existed: every slot of a present seat attended; before the belief
+    # heads or the move history: without them
+    old = {"skip_empty": False, "belief": False, "history": False}
+    model = CambioNet(NetConfig(**{**old, **ckpt["config"]}))
     try:
         model.load_state_dict(ckpt["state"])
     except RuntimeError as e:  # unstamped checkpoints from before the layout changed
