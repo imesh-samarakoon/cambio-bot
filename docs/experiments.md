@@ -5,6 +5,45 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-25 · exploitability proxy (ROADMAP 3.4): no model is measurably exploitable at 500 iterations
+
+- **Commit:** `9d209bb` (stamped). **What changed:** `cambio exploit TARGET` trains a best response
+  against a frozen agent: every other seat is the target, there are no snapshots, and
+  `train_vs_x` is logged. It then scores the best response against a field of the target
+  (`runs/exploit-<target>/exploit.json`). The best response starts from the target's own weights
+  (`--init`; `--fresh` for random), so it begins at exactly 1.0 and anything above that is
+  something it found. **Budget:** 500 iterations of base at 384 games
+  (`configs/train/phase3/base-384.yml`), about 8 min each. Evaluation: 2,000 games per size.
+- **Why not fresh:** a fresh best response learns only from its own seat, about a quarter of
+  the decisions a self-play iteration gives. Against careful it reached only **0.80** after 500
+  iterations (`runs/exploit-careful-fresh`), below parity with careful itself, while base
+  reaches 1.13. That measures how undertrained the best response is, not how exploitable
+  careful is.
+- **Results** (the best response's relative win rate against a field of its target; per-size
+  noise ± 0.02-0.05):
+
+  | target | starts from | n=2 | n=3 | n=4 | n=5 | n=6 | mean |
+  |---|---|---|---|---|---|---|---|
+  | base | itself (1.0) | 1.04 | 1.06 | 1.04 | 1.04 | 1.02 | **1.04** |
+  | base, seed 1 | itself | 1.02 | 0.99 | 1.05 | 0.95 | 0.99 | **1.00** |
+  | pfsp (3.3) | itself | 1.01 | 1.01 | 1.06 | 0.97 | 1.10 | **1.03** |
+  | exploiter (3.3) | itself | 0.98 | 0.96 | 1.03 | 1.03 | 0.97 | **0.99** |
+  | batch 768 (3.1) | itself | 1.00 | 1.02 | 1.10 | 0.97 | 0.96 | **1.01** |
+  | careful | base (1.13) | 1.04 | 1.17 | 1.22 | 1.22 | 1.20 | **1.17** |
+
+- **Reading:**
+  - The method can find an exploit when one exists. Against careful, a fixed heuristic, the best
+    response gained 0.04 over where base started (1.13 to 1.17), mostly at 3-6 players.
+  - Against the networks it finds almost nothing: 0.99-1.04, within about two standard errors of
+    1.0. At this budget the self-play models are not measurably exploitable, and the proxy
+    cannot rank the league variants. The league (3.3) was meant to make models harder to
+    exploit, but there was little to remove.
+  - The ceiling is the method, not proof of robustness: a best response gets 500 PPO iterations
+    from its target's weights. A stronger probe would take longer, or a different
+    architecture, or search.
+- **Decision:** `cambio exploit` is the robustness check for later phases: the warm start is the
+  default, and 500 iterations at 384 games is the reference budget.
+
 ## 2026-12-25 · league (ROADMAP 3.3): prioritized fictitious self-play and an exploiter; no gain, both off
 
 - **Commit:** `abce034` (stamped). **What changed:** the league (`cambio/train/league.py`) keeps
