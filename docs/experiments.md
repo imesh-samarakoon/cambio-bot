@@ -5,6 +5,44 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-25 · league (ROADMAP 3.3): prioritized fictitious self-play and an exploiter; no gain, both off
+
+- **Commit:** `abce034` (stamped). **What changed:** the league (`cambio/train/league.py`) keeps
+  each snapshot's record against the learner: x, its head-to-head score (the learner's share in
+  games against it, made comparable across table sizes, EMA 0.2).
+  - `pfsp: p` picks opponents with weight (1-x)^p, so the snapshots that beat the learner come
+    up more often. `0` (the default) picks uniformly, as before.
+  - `exploiter_frac: f` trains a second network that plays only against the current main agent,
+    on f x as many games again, with its own optimizer. Every `exploiter_every` iterations it
+    joins the pool (`exploiter@N`) and restarts from the main weights. `0` is off.
+  - The log line gains `league_x`, `league_x_min` and `league_hardest`, and with an exploiter,
+    `exploiter_x`.
+
+  **Configs:** `configs/train/phase3/pfsp(-s1).yml` (`pfsp: 2.0`) and `exploiter(-s1).yml`
+  (`exploiter_frac: 0.25`, `exploiter_every: 50`), base at 384 games, seeds 0 and 1.
+- **Strength, same seeds, 2,000 games per size** (vs a careful field; ladder `runs/phase3-ladder.txt`):
+
+  | run | n=2 | n=3 | n=4 | n=5 | n=6 | mean | ladder | vs heuristic | train time |
+  |---|---|---|---|---|---|---|---|---|---|
+  | base | 1.03 | 1.09 | 1.14 | 1.19 | 1.20 | 1.13 | 1197 | 2.29 | 21.5 min |
+  | base, seed 1 | 1.01 | 1.10 | 1.10 | 1.07 | 1.09 | 1.07 | 1190 | 2.20 | 19 min |
+  | pfsp | 1.04 | 1.10 | 1.13 | 1.16 | 1.13 | 1.11 | 1205 | 2.21 | 18 min |
+  | pfsp, seed 1 | 1.01 | 1.10 | 1.18 | 1.08 | 1.23 | 1.12 | 1208 | 2.24 | |
+  | exploiter | 1.03 | 1.14 | 1.10 | 1.18 | 1.19 | 1.13 | 1208 | 2.26 | 20 min |
+  | exploiter, seed 1 | 0.97 | 1.07 | 1.13 | 1.19 | 1.19 | 1.11 | 1208 | 2.26 | |
+
+- **Reading:**
+  - Neither is stronger: careful 1.11-1.13 against base's 1.07-1.13, and the ladder sits at the
+    1205-1210 shared by every Phase 3 variant (3.2).
+  - The pool is never far ahead of the learner. Over the last 100 iterations the hardest
+    snapshot held the learner to x of about 0.22, against 0.31 on average, and the hardest one
+    was always a recent `main@`. No exploiter snapshot was ever the hardest.
+  - The exploiter's own score against main rose from 0.21 (first 100 iterations) to 0.30 (last
+    100): it finds something in 50 iterations, but that does not carry over into a stronger main.
+  - Robustness, the point of both, is measured directly in 3.4: a fresh best response against
+    each model.
+- **Decision:** both stay in the code, off by default (`pfsp: 0.0`, `exploiter_frac: 0.0`).
+
 ## 2026-12-25 · table-size curriculum (ROADMAP 3.2): no gain; off by default, worst size reported
 
 - **Commit:** `abce034` (the Phase 3 stack; stamped). **What changed:** `size_curriculum: s`
