@@ -52,9 +52,6 @@ def sample_generations(start: int, iterations: int, k: int) -> set[int]:
     return {start + round(step * (i + 1)) for i in range(min(k, iterations))}
 
 
-EVAL_SIZES = (2, 3, 4, 5, 6)
-
-
 def eval_size(task: dict) -> tuple[SizeResult, float]:
     """One table size of the in-training evaluation, in a worker: the weights against a field
     of ``opponent``, as ``evaluate`` scores it. -> (result, seconds it took)."""
@@ -319,7 +316,7 @@ def train(cfg: TrainConfig, resume: str | None = None, init: str | None = None) 
                 evals = [pool_ex.submit(eval_size, {
                     "cfg": task_cfg, "weights": weights, "n": n, "seed": it,
                     "opponent": cfg.eval_opponent, "opp_seed": cfg.seed + 1,
-                }) for n in EVAL_SIZES]
+                }) for n in sorted(set(cfg.players))]   # the sizes it trains at
                 save(model, out / f"ckpt_{it + 1:05d}.pt", iteration=it + 1, stamp=run_stamp)
             else:
                 evals = None
