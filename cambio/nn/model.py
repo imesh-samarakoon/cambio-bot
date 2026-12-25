@@ -42,6 +42,7 @@ class NetConfig:
     skip_empty: bool = True  # only card positions attend; False: every slot of a present seat
     belief: bool = False  # belief heads (3.10): each card's class, each seat's total
     history: bool = False  # slot tokens carry the public move history (3.11; encode HIST_DIM)
+    king_pointer: bool = False  # the king's swap also scored on its two cards' tokens (3.8)
 
 
 class CambioNet(nn.Module):
@@ -63,6 +64,10 @@ class CambioNet(nn.Module):
         if cfg.belief:  # auxiliary: trained on the true cards, never read by the policy
             self.card_head = nn.Linear(d, cards.N_CLASSES)
             self.total_head = nn.Linear(d, A.MAX_SEATS)
+        if cfg.king_pointer:  # CONFIRM += a(own card's token) + b(looked-at card's token)
+            self.king_head = nn.Linear(d, 2)
+            self.register_buffer("confirm_hot", torch.eye(A.SLOT_BASE)[A.CONFIRM],
+                                 persistent=False)
         self.value_head = nn.Sequential(nn.Linear(d, d), nn.GELU(), nn.Linear(d, A.MAX_SEATS))
         seat_of_token = torch.arange(N_TOKENS) // A.MAX_SLOTS
         self.register_buffer("seat_of_token", seat_of_token, persistent=False)
@@ -81,6 +86,7 @@ class CambioNet(nn.Module):
         if self.cfg.skip_empty:
             card = slots[..., [S_OCC, S_SEL, S_LOOK, S_PEND]].amax(-1) > 0
             skip = skip | ~card
+        king = slots[..., [S_SEL, S_LOOK]] if self.cfg.king_pointer else None  # [B, N, 2]
         order = None
         if self.cfg.skip_empty and self.pack:
             # kept positions first, in their order; cut to the longest row (one host sync)
@@ -88,6 +94,8 @@ class CambioNet(nn.Module):
             order = order[:, : max(int((~skip).sum(1).max()), 1)]
             tokens = tokens.gather(1, order.unsqueeze(-1).expand(-1, -1, tokens.shape[-1]))
             skip = skip.gather(1, order)
+            if king is not None:
+                king = king.gather(1, order.unsqueeze(-1).expand(-1, -1, 2))
         x = torch.cat([self.glob_in(glob).unsqueeze(1), tokens], dim=1)
         pad = torch.cat([torch.zeros(b, 1, dtype=torch.bool, device=x.device), skip], dim=1)
         h = self.norm(self.trunk(x, src_key_padding_mask=pad))
@@ -96,7 +104,13 @@ class CambioNet(nn.Module):
         if order is not None:  # back to every position; the skipped ones are never legal
             slot_logits = torch.zeros(b, N_TOKENS, dtype=h.dtype, device=h.device).scatter(
                 1, order, slot_logits)
-        logits = torch.cat([self.fixed_head(g), slot_logits], dim=1)
+        fixed = self.fixed_head(g)
+        if king is not None:
+            # both marks are set only at KING_DECIDE, the one phase where CONFIRM is legal
+            look = king[..., 1].amax(1, keepdim=True)                     # [B, 1]
+            k = (self.king_head(h[:, 1:]) * king).sum((1, 2)).unsqueeze(1) * look
+            fixed = fixed + k * self.confirm_hot
+        logits = torch.cat([fixed, slot_logits], dim=1)
         logits = logits.masked_fill(~mask, -1e9)
         seats = torch.arange(A.MAX_SEATS, device=x.device).unsqueeze(0)
         seat_absent = seats >= n_players.unsqueeze(1)
@@ -135,9 +149,9 @@ def load(path, map_location="cpu") -> tuple[CambioNet, dict]:
         raise ValueError(f"{path} was built for observation layout {built_for}, the code now "
                          f"has {observation()}: retrain, or check out commit "
                          f"{ckpt['stamp']['commit']}")
-    # saved before skip_empty existed: every slot of a present seat attended; before the belief
-    # heads or the move history: without them
-    old = {"skip_empty": False, "belief": False, "history": False}
+    # saved before skip_empty existed: every slot of a present seat attended; before king_pointer,
+    # the belief heads or the move history: without them
+    old = {"skip_empty": False, "king_pointer": False, "belief": False, "history": False}
     model = CambioNet(NetConfig(**{**old, **ckpt["config"]}))
     try:
         model.load_state_dict(ckpt["state"])

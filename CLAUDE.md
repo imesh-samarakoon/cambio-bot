@@ -5,7 +5,9 @@ Guidance for Claude Code (claude.ai/code) in this repository.
 cambio-bot trains neural agents to play the card game Cambio by self-play, at every table size
 from 2 to 6 and under different memory limits, then studies how they play. `ROADMAP.md` is the
 ordered plan (one item per PR); `docs/rules.md` is the rules as implemented, with every
-assumption; `docs/experiments.md` logs each training run's config, commit and result.
+assumption; `docs/experiments.md` logs each training run's config, commit and result;
+`docs/how-it-works.md` is the non-technical tour (keep it true when what a network sees, does
+or learns changes).
 
 ## Commands
 
