@@ -11,7 +11,11 @@ from cambio.game import Game
 
 
 def play(games: list[Game], seats: list[list[Agent]]) -> None:
-    """Run every game to the end. ``seats[g][p]`` is the agent playing seat p of game g."""
+    """Run every game to the end. ``seats[g][p]`` is the agent playing seat p of game g. An
+    agent with a ``bind`` method is handed the games first (a searcher needs the state)."""
+    for agent in {id(a): a for row in seats for a in row}.values():
+        if hasattr(agent, "bind"):
+            agent.bind(games)
     live = [i for i, g in enumerate(games) if not g.over]
     while live:
         groups: dict[int, tuple[Agent, list[int]]] = {}
