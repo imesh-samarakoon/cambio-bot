@@ -2,9 +2,11 @@
 
 A ``SearchAgent`` plays as its network does, except at two kinds of decision:
 
-- **Cambio**: at the start of a turn where calling is legal and the network gives it at least
-  ``gate`` probability: call, or play on (the network's own choice among the rest);
-- **the king's swap** (KING_DECIDE): swap, or keep.
+- **the king's swap** (KING_DECIDE): swap, or keep;
+- **Cambio**, only when ``gate`` is set: at the start of a turn where calling is legal and the
+  network gives it at least ``gate`` probability: call, or play on (the network's own choice
+  among the rest). Off by default: searching the calls cost what the king's search gained
+  (base, against careful: 1.13 plain, 1.16 king only, 1.14 both; docs/experiments.md).
 
 There it scores each option on ``worlds`` determinizations and takes the best. A determinization
 keeps everything the searcher knows (its memory, the cards a king just showed it, its held card
@@ -68,7 +70,7 @@ def determinize(g: Game, p: int, rng: random.Random) -> Game:
 
 class SearchAgent(Agent):
     def __init__(self, net: NeuralAgent, worlds: int = 16, depth: int | None = None,
-                 gate: float = 0.05, seed: int = 0, name: str = "search"):
+                 gate: float | None = None, seed: int = 0, name: str = "search"):
         self.net = net
         self.worlds = worlds
         self.depth = depth
@@ -103,7 +105,8 @@ class SearchAgent(Agent):
         if v.phase == Phase.KING_DECIDE and A.CONFIRM in v.legal:
             return [A.PASS, A.CONFIRM]
         call = A.CALL_CAMBIO
-        if v.phase == Phase.TURN_START and call in v.legal and p[call] >= self.gate:
+        if (v.phase == Phase.TURN_START and self.gate is not None and call in v.legal
+                and p[call] >= self.gate):
             rest = [a for a in v.legal if a != A.CALL_CAMBIO]
             if not rest:
                 return []

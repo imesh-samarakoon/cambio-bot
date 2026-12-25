@@ -81,8 +81,9 @@ def test_the_searcher_plays_whole_games_and_searches_only_calls_and_king_swaps(d
     assert 0 <= agent.changed <= agent.searches
 
 
-def test_the_gate_skips_calls_the_network_would_not_consider():
-    agent = SearchAgent(_net(), worlds=2, depth=0, gate=1.01, seed=2)   # no call passes
+@pytest.mark.parametrize("gate", [None, 1.01])     # the default (no call search); none passes
+def test_the_gate_skips_calls_the_network_would_not_consider(gate):
+    agent = SearchAgent(_net(), worlds=2, depth=0, gate=gate, seed=2)
     seen = []
     real = agent._search
     agent._search = lambda g, p, options: seen.append(tuple(options)) or real(g, p, options)
@@ -97,6 +98,8 @@ def test_search_spec_and_eval(tmp_path):
     save(CambioNet(NetConfig(d_model=16, layers=1, heads=2)), path, iteration=1)
     agent = make_agent(f"search:ckpt={path},worlds=2,depth=none", RULES, seed=1)
     assert isinstance(agent, SearchAgent) and agent.depth is None and agent.worlds == 2
+    assert agent.gate is None
+    assert make_agent(f"search:ckpt={path},gate=0.1", RULES, seed=1).gate == 0.1
     agent = make_agent(f"search:worlds=2,ckpt={path}", RULES, seed=1)
     assert agent.depth is None
     ev = evaluate(agent, make_agent("heuristic", RULES), RULES, sizes=(2, 3), games_per_size=4)
