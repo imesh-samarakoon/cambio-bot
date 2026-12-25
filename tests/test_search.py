@@ -101,7 +101,7 @@ def test_search_spec_and_eval(tmp_path):
     assert agent.gate is None
     assert make_agent(f"search:ckpt={path},gate=0.1", RULES, seed=1).gate == 0.1
     agent = make_agent(f"search:worlds=2,ckpt={path}", RULES, seed=1)
-    assert agent.depth is None
+    assert agent.depth == 4 and agent.read == "self"         # the defaults
     ev = evaluate(agent, make_agent("heuristic", RULES), RULES, sizes=(2, 3), games_per_size=4)
     assert set(ev.by_n) == {2, 3}
     with pytest.raises(ValueError):

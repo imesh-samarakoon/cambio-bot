@@ -6,7 +6,7 @@ A ``SearchAgent`` plays as its network does, except at two kinds of decision:
 - **Cambio**, only when ``gate`` is set: at the start of a turn where calling is legal and the
   network gives it at least ``gate`` probability: call, or play on (the network's own choice
   among the rest). Off by default: searching the calls cost what the king's search gained
-  (base, against careful: 1.13 plain, 1.16 king only, 1.14 both; docs/experiments.md).
+  (base against careful, one step ahead: 1.13 plain, 1.14 kings only, 1.12 with the calls).
 
 There it scores each option on ``worlds`` determinizations and takes the best. A determinization
 keeps everything the searcher knows (its memory, the cards a king just showed it, its held card
@@ -15,7 +15,10 @@ slots and the deck; everyone else's memory follows the cards it names. The optio
 worlds (common random numbers), so the comparison is not swamped by the deal. From each world
 the option is played, then every seat plays on with the network for ``depth`` decisions, and the
 searcher's share is read from the value head there (``depth=None``: played to the end and read
-from the result).
+from the result). The value head reads the searcher's own view (``read="self"``): it knows its
+own cards; the seat about to act (``read="actor"``) does not, and with it the search gained
+nothing. Defaults (8 worlds, depth 4, king swaps only) are the best measured per unit of compute
+(docs/experiments.md).
 
 A known approximation: *which* positions the other players remember is copied from the real
 game (their memories' values are redealt, never their contents). Inferring it from play would
@@ -69,8 +72,8 @@ def determinize(g: Game, p: int, rng: random.Random) -> Game:
 
 
 class SearchAgent(Agent):
-    def __init__(self, net: NeuralAgent, worlds: int = 16, depth: int | None = None,
-                 gate: float | None = None, read: str = "actor", seed: int = 0,
+    def __init__(self, net: NeuralAgent, worlds: int = 8, depth: int | None = 4,
+                 gate: float | None = None, read: str = "self", seed: int = 0,
                  name: str = "search"):
         self.net = net
         self.worlds = worlds

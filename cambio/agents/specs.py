@@ -1,5 +1,5 @@
 """Agents by name: ``random`` | ``heuristic`` | ``careful`` | ``heuristic:call_threshold=4`` |
-``ckpt.pt`` | ``search:ckpt=x.pt,worlds=16,depth=none[,gate=0.05]`` (decision-time search).
+``ckpt.pt`` | ``search:ckpt=x.pt[,worlds=8,depth=4,read=self,gate=0.05]`` (decision-time search).
 
 One place turns a string into an agent, for the CLI, the ladder's gauntlet and anything else
 that names players. ``name:key=value,key=value`` passes keyword arguments to the agent's
@@ -56,7 +56,7 @@ def make_agent(spec: str, rules: Rules, seed: int = 0) -> Agent:
         if kwargs:
             agent.name = spec
         return agent
-    if name == "search":   # search:ckpt=runs/x/latest.pt,worlds=16,depth=none[,gate=0.05]
+    if name == "search":   # search:ckpt=runs/x/latest.pt[,worlds=8,depth=4,...]
         from cambio.agents.search import SearchAgent
 
         kwargs = dict(kwargs)
