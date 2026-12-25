@@ -1,6 +1,6 @@
 PY := .venv/bin/python
 
-.PHONY: setup test test-fast lint check bench train review
+.PHONY: setup test test-fast lint check bench train review sweep sweep-status sweep-stop
 
 setup:
 	python3 -m venv .venv
@@ -26,3 +26,14 @@ train:
 
 review:  # make review RUN=base
 	.venv/bin/cambio review runs/$(RUN)
+
+sweep:  # ROADMAP 3.7 in the background (~12 h; resumable); log: runs/sweep-queue.log
+	@scripts/sweep-ctl.sh status | grep -q '^running' && { echo "already running"; exit 1; } || true
+	@nohup zsh scripts/sweep.sh > /dev/null 2>&1 &
+	@sleep 2; scripts/sweep-ctl.sh status
+
+sweep-status:
+	@scripts/sweep-ctl.sh status
+
+sweep-stop:
+	@scripts/sweep-ctl.sh stop

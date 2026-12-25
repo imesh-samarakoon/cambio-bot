@@ -18,6 +18,7 @@ make test      # all tests in parallel (~10 s); make test-fast skips `slow`
 make lint      # ruff; `ruff check --fix` sorts imports
 make check     # lint + test-fast: run before every PR
 make bench     # engine decisions/s on one core
+make sweep     # ROADMAP 3.7 in the background (scripts/sweep.sh; resumable); sweep-status, sweep-stop
 .venv/bin/cambio play heuristic random random --seed 3      # print one game
 .venv/bin/cambio eval heuristic random --games 400          # by table size
 .venv/bin/cambio eval runs/base/latest.pt heuristic --memory 5 --opp-memory 5
@@ -32,6 +33,11 @@ make bench     # engine decisions/s on one core
 ```
 
 Single test: `.venv/bin/python -m pytest tests/test_engine.py::test_name -q`.
+
+Long queues (`scripts/sweep.sh` is the pattern): run the code from a detached worktree, since
+`python -m` puts the current folder first on `sys.path`; wrap in `caffeinate -dims -w $$`; record
+the queue's pid and stop by its whole process tree, collected before killing anything (workers
+become orphans once their parent is gone); write result files whole (`.part` then `mv`).
 
 ## Architecture
 
