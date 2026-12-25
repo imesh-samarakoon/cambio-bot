@@ -87,7 +87,7 @@ the efficiency cores); train with the machine otherwise idle, or measure under t
    the calls that matter most (Cambio calls, king swaps). Measure strength gained per unit of
    compute. `search:ckpt=…`: kings only, 8 worlds, 4 decisions ahead, value from the searcher's
    own view: +0.02 to +0.04 vs careful on four win-reward models for 2.4x the play time; +0.007
-   on the margin base. Searching Cambio calls lowered strength; off by default (PR #PRNUM).
+   on the margin base. Searching Cambio calls lowered strength; off by default (PR #20).
 
 ## Phase 4: variations of optimal play
 
