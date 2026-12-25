@@ -70,11 +70,15 @@ def determinize(g: Game, p: int, rng: random.Random) -> Game:
 
 class SearchAgent(Agent):
     def __init__(self, net: NeuralAgent, worlds: int = 16, depth: int | None = None,
-                 gate: float | None = None, seed: int = 0, name: str = "search"):
+                 gate: float | None = None, read: str = "actor", seed: int = 0,
+                 name: str = "search"):
         self.net = net
         self.worlds = worlds
         self.depth = depth
         self.gate = gate
+        if read not in ("actor", "self"):
+            raise ValueError(f"read={read!r}: actor | self")
+        self.read = read
         self.rng = random.Random(seed)
         self.name = name
         self.games: list[Game] | None = None
@@ -131,7 +135,8 @@ class SearchAgent(Agent):
 
     def _play_out(self, sims: list[Game], p: int) -> list[float]:
         """Every seat plays on with the network for ``depth`` decisions (all, if None); then
-        seat p's share: from the result if over, else the value head from the actor's view."""
+        seat p's share: from the result if over, else the value head, from the view of the seat
+        about to act (``read="actor"``) or of the searcher itself (``read="self"``)."""
         steps = 0
         live = [i for i, s in enumerate(sims) if not s.over]
         while live and (self.depth is None or steps < self.depth):
@@ -143,11 +148,12 @@ class SearchAgent(Agent):
             live = [i for i in live if not sims[i].over]
         out = [s.shares[p] if s.over else 0.0 for s in sims]
         if live:
-            views = [sims[i].view(sims[i].actor) for i in live]
+            seat = {i: p if self.read == "self" else sims[i].actor for i in live}
+            views = [sims[i].view(seat[i]) for i in live]
             t = encode_batch(views, self.net.values, self.net.discard_counts)
             _, vlogits = self.net.model(*(torch.from_numpy(x) for x in t))
             wins = torch.softmax(vlogits, -1)
             for k, i in enumerate(live):
                 s = sims[i]
-                out[i] = wins[k, s.rel(p, s.actor)].item()
+                out[i] = wins[k, s.rel(p, seat[i])].item()
         return out

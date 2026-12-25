@@ -106,3 +106,13 @@ def test_search_spec_and_eval(tmp_path):
     assert set(ev.by_n) == {2, 3}
     with pytest.raises(ValueError):
         make_agent("search:worlds=2", RULES)
+
+
+@pytest.mark.parametrize("read", ["actor", "self"])
+def test_the_value_is_read_from_the_actor_or_the_searcher(read):
+    agent = SearchAgent(_net(), worlds=1, depth=0, gate=0.0, read=read, seed=2)
+    games = [Game(RULES, n, seed=40 + n) for n in (2, 5)]
+    play(games, [[agent] * g.n for g in games])
+    assert all(g.over for g in games) and agent.searches > 0
+    with pytest.raises(ValueError):
+        SearchAgent(_net(), read="nobody")
