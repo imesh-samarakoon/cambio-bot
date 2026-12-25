@@ -146,7 +146,9 @@ def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device, lap=_nolap) ->
     return out
 
 
-def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
+def train(cfg: TrainConfig, resume: str | None = None, init: str | None = None) -> CambioNet:
+    """Train from scratch; from a checkpoint's weights at iteration 0 (``init``: a warm start,
+    e.g. a best response that begins as its target); or on from a checkpoint (``resume``)."""
     torch.manual_seed(cfg.seed)
     rng = random.Random(cfg.seed)
     device = torch.device(_device(cfg.device))
@@ -159,9 +161,11 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
     if resume:
         model, ckpt = load(resume)
         start_iter = ckpt.get("iteration", 0)
+    elif init:
+        model, _ = load(init)
     else:
         model = CambioNet(cfg.net)
-    run_stamp = _stamp_run(out, rules, cfg, start_iter, resume)
+    run_stamp = _stamp_run(out, rules, cfg, start_iter, resume, init)
     model.to(device).eval()
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr)
     league = League(cfg.pool_size, cfg.pfsp)
@@ -303,11 +307,13 @@ def train(cfg: TrainConfig, resume: str | None = None) -> CambioNet:
     return model
 
 
-def _stamp_run(out, rules, cfg: TrainConfig, start_iter: int, resume: str | None) -> dict:
+def _stamp_run(out, rules, cfg: TrainConfig, start_iter: int, resume: str | None,
+               init: str | None = None) -> dict:
     """Append this start's stamp to ``run.json`` (a resumed run gets one per start, since the
     code may have changed in between) and return it, for the checkpoints."""
     s = stamp(rules, json.loads(json.dumps(cfg.as_dict(), default=str)),
-              start_iteration=start_iter, resumed_from=str(resume) if resume else None)
+              start_iteration=start_iter, resumed_from=str(resume) if resume else None,
+              initialized_from=str(init) if init else None)
     path = out / "run.json"
     runs = json.loads(path.read_text())["stamps"] if path.exists() else []
     path.write_text(json.dumps({"stamps": [*runs, s]}, indent=2))

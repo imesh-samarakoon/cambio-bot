@@ -101,3 +101,24 @@ def test_exploit_trains_a_best_response_to_a_frozen_agent(tmp_path, capsys, monk
     recs = [json.loads(x) for x in lines]
     assert all("train_vs_x" in r and "league_x" not in r for r in recs)
     assert "vs_random_rel_mean" in recs[-1]
+
+
+def test_exploit_starts_from_the_target_checkpoint(tmp_path, capsys, monkeypatch):
+    from pathlib import Path
+
+    from cambio.cli import main
+    from cambio.nn.model import CambioNet, NetConfig, save
+
+    smoke = str(Path("configs/train/smoke.yml").resolve())
+    monkeypatch.chdir(tmp_path)
+    target = tmp_path / "t.pt"
+    save(CambioNet(NetConfig(d_model=16, layers=1, heads=2)), target, iteration=7)
+    main(["exploit", str(target), "--config", smoke, "--iterations", "1", "--games", "2",
+          "--name", "warm"])
+    res = json.loads((tmp_path / "runs" / "warm" / "exploit.json").read_text())
+    assert res["init"] == str(target)
+    stamps = json.loads((tmp_path / "runs" / "warm" / "run.json").read_text())["stamps"]
+    assert stamps[-1]["initialized_from"] == str(target) and stamps[-1]["start_iteration"] == 0
+    main(["exploit", str(target), "--config", smoke, "--iterations", "1", "--games", "2",
+          "--name", "cold", "--fresh"])
+    assert json.loads((tmp_path / "runs" / "cold" / "exploit.json").read_text())["init"] is None
