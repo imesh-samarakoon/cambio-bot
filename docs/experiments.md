@@ -5,6 +5,53 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-25 · PPO tuning (ROADMAP 3.1): 768 games per iteration becomes the default
+
+- **Commit:** `d5161d0` (every run stamped: `cambio info runs/<name>`). **Configs:**
+  `configs/train/tune/*.yml`, each `base.yml` with one change, 500 iterations unless noted:
+  `lr` (linear decay to 0), `ent` (entropy 0.01 -> 0.001), `gae` (lambda 0.99), `batch` (768
+  games per iteration), `long` (1,000 iterations), `net` (d_model 128, 3 layers), and
+  `seed1` (base again, seed 1, to measure the run-to-run spread). The three changes ahead
+  of that spread got a second seed (`-s1`).
+- **Strength, same seeds, 2,000 games per size** (relative win rate vs a careful field;
+  ladder from `runs/tune-ladder.txt` and `runs/tune-ladder-s1.txt`, ± 5):
+
+  | run | n=2 | n=3 | n=4 | n=5 | n=6 | mean | ladder | vs heuristic | train time |
+  |---|---|---|---|---|---|---|---|---|---|
+  | base (`base-overlap-dc`) | 1.03 | 1.09 | 1.14 | 1.19 | 1.20 | 1.13 | 1197 | 2.29 | 21.5 min |
+  | base, seed 1 | 1.01 | 1.10 | 1.10 | 1.07 | 1.09 | 1.07 | 1190 | 2.20 | 19 min |
+  | lr decay | 1.01 | 1.04 | 1.15 | 1.10 | 1.03 | 1.07 | 1205 | 2.24 | 15 min |
+  | gae 0.99 | 1.02 | 1.08 | 1.09 | 1.15 | 1.13 | 1.10 | 1204 | 2.26 | 16 min |
+  | long (1,000 it) | 0.99 | 1.03 | 1.14 | 1.17 | 1.19 | 1.10 | 1193 | 2.14 | 44 min |
+  | ent decay | 1.03 | 1.14 | 1.16 | 1.18 | 1.15 | 1.13 | 1223 | 2.35 | 19 min |
+  | ent decay, seed 1 | 0.98 | 1.03 | 1.07 | 1.15 | 1.21 | 1.09 | 1200 | 2.23 | 16 min |
+  | net 128x3 | 1.02 | 1.14 | 1.15 | 1.25 | 1.22 | 1.16 | 1216 | 2.33 | 43 min |
+  | net 128x3, seed 1 | 1.05 | 1.13 | 1.16 | 1.11 | 1.28 | 1.15 | 1210 | 2.27 | 53 min |
+  | **batch 768** | 1.06 | 1.10 | 1.20 | 1.18 | 1.28 | **1.16** | **1218** | 2.28 | 41 min |
+  | **batch 768, seed 1** | 1.06 | 1.13 | 1.15 | 1.27 | 1.23 | **1.17** | **1217** | 2.28 | 38 min |
+
+  Base itself rated 1197 in both ladders, so the two ladders agree.
+- **Reading:**
+  - The run-to-run spread is about 0.06 on the careful mean and about 7 ladder points
+    (base vs base seed 1). `lr`, `gae` and `long` are inside it: no gain.
+  - **Batch 768** is the only change that holds on both seeds: careful 1.16 and 1.17 (base
+    1.13 and 1.07), ladder 1218 and 1217 (base 1197 and 1190), about +0.06 and +24. Its
+    heads-up rate (1.06 on both seeds) is the best of any run, and heads-up has been the weak
+    size since the first run. It costs double (the same 500 updates on twice the games), but
+    `long` spends the same compute on twice the updates and gains nothing, so the gain comes
+    from the larger batch and not from the extra compute.
+  - **Net 128x3** gains about as much (1.16 and 1.15; ladder 1216 and 1210), also at double
+    the cost (a slower update). Not taken in this round: one doubling at a time. It is the
+    next thing to stack on batch 768 if a stronger base is worth four times the training time.
+  - **Entropy decay** was the best run on its first seed (1223) and fell back to the spread on
+    the second (1200, careful 1.09): not a reliable gain.
+- **Decision:** `configs/train/base.yml` now plays 768 games per iteration (about 40 min a run
+  on an M1 Pro). The Phase 3 ablations that follow (3.2-3.5) were queued before this decision
+  and keep 384 games, so that they compare against `base-overlap-dc` and `tune-seed1`.
+- **Fixed along the way:** `cambio ladder` keyed every file candidate by its stem, so every
+  run's `latest.pt` was one ladder entry and `tune-ladder.json` kept only the last run (the
+  printed table was right). Candidates are now named `run/stem`.
+
 ## 2026-12-24 · the in-training evaluation runs in the worker pool (ROADMAP 2.4)
 
 - **What changed:** every `eval_every` iterations the evaluation is five tasks in the worker

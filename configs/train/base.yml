@@ -5,7 +5,7 @@ players: [2, 3, 4, 5, 6]
 memory: [null]          # null = perfect recall; e.g. [5] caps every seat at 5 cards
 net: {d_model: 64, layers: 2, heads: 4}
 iterations: 500
-games_per_iter: 384
+games_per_iter: 768
 workers: 6
 lr: 0.0003
 epochs: 2
