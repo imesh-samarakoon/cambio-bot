@@ -145,7 +145,15 @@ def cmd_ladder(args):
                 it = int(re.findall(r"\d+", ck.stem)[-1])
                 candidates.append((f"{run}@{it}", ck))
         else:
-            candidates.append((path.stem, path))
+            # a file is named by its run folder too: runs/a/latest.pt and runs/b/latest.pt are
+            # two candidates, not one (a name is the results' key)
+            candidates.append((f"{path.parent.name}/{path.stem}" if path.parent.name else path.stem,
+                               path))
+    seen: dict[str, int] = {}
+    for i, (name, ck) in enumerate(candidates):
+        seen[name] = seen.get(name, 0) + 1
+        if seen[name] > 1:
+            candidates[i] = (f"{name} ({seen[name]})", ck)
     rows = []
     if candidates:
         print(f"\nrating {len(candidates)} checkpoint(s), {args.games} games per size each...",

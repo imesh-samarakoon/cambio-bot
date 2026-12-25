@@ -116,3 +116,20 @@ def test_ladder_cli_rates_a_runs_checkpoints(tmp_path, capsys):
     res = json.loads((run / "ladder.json").read_text())
     assert set(res["candidates"]) == {"run@10", "run@20"}
     assert res["gauntlet_ratings"]["heuristic"]["mean"] == 1000
+
+
+def test_ladder_cli_names_each_file_by_its_run(tmp_path, capsys):
+    net = CambioNet(NetConfig(d_model=16, layers=1, heads=2))
+    files = []
+    for run in ("a", "b"):
+        (tmp_path / run).mkdir()
+        save(net, tmp_path / run / "latest.pt", iteration=10)
+        files.append(str(tmp_path / run / "latest.pt"))
+    g = tmp_path / "g.yml"
+    g.write_text("players:\n  - {name: random, agent: random}\n"
+                 "  - {name: heuristic, agent: heuristic}\n")
+    out = tmp_path / "l.json"
+    main(["ladder", *files, files[0], "--gauntlet", str(g), "--games", "10",
+          "--calibration-games", "20", "--sizes", "2", "--out", str(out)])
+    names = set(json.loads(out.read_text())["candidates"])
+    assert names == {"a/latest", "b/latest", "a/latest (2)"}

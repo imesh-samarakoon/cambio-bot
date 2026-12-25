@@ -62,7 +62,12 @@ the efficiency cores); train with the machine otherwise idle, or measure under t
 
 ## Phase 3: learning quality
 
-1. **PPO tuning**, judged on the ladder and the careful field: entropy and learning-rate schedules, batch size, GAE λ, network size, and run length (base was still improving against careful at iteration 500). One change per run; a second seed for any gain smaller than the run-to-run spread.
+1. [x] **PPO tuning**, judged on the ladder and the careful field: entropy and learning-rate
+   schedules, batch size, GAE λ, network size, run length; one change per run, a second seed
+   for gains near the spread (~0.06 careful, ~7 ladder). Only 768 games per iteration held on
+   both seeds (careful 1.16/1.17, ladder 1218/1217 vs base 1197): base.yml now uses it
+   (double the cost; 1,000 iterations at the same cost gained nothing). d128x3 gained about
+   as much at double cost, not yet stacked; entropy decay did not repeat (PR #15).
 2. **Table-size balance.** Sample table sizes by how far each is from its best (a curriculum), so no size is neglected; report the worst size, not only the mean.
 3. **League.** Prioritized fictitious self-play (opponents sampled by how often they beat the learner) and exploiter agents trained only to beat the current main agent, to keep the main agent robust.
 4. **Exploitability proxy.** Train a fresh best-response agent against a frozen model; how much it wins is how exploitable the model is.

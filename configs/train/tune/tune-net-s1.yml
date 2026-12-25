@@ -1,0 +1,20 @@
+# ROADMAP 3.1: second seed of tune-net (seed 1; d_model 128, 3 layers).
+name: tune-net-s1
+rules: standard
+players: [2, 3, 4, 5, 6]
+memory: [null]          # null = perfect recall; e.g. [5] caps every seat at 5 cards
+net: {d_model: 128, layers: 3, heads: 4}
+iterations: 500
+games_per_iter: 384
+workers: 6
+lr: 0.0003
+epochs: 2
+minibatch: 4096
+entropy: 0.01
+snapshot_every: 10
+league_frac: 0.25
+eval_every: 10
+eval_games: 120
+sample_games: 10        # self-play games saved for `cambio review`, evenly spaced
+sample_same_deal: false # true: every generation plays the same deal
+seed: 1
