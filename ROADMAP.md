@@ -68,7 +68,10 @@ the efficiency cores); train with the machine otherwise idle, or measure under t
    both seeds (careful 1.16/1.17, ladder 1218/1217 vs base 1197): base.yml now uses it
    (double the cost; 1,000 iterations at the same cost gained nothing). d128x3 gained about
    as much at double cost, not yet stacked; entropy decay did not repeat (PR #15).
-2. **Table-size balance.** Sample table sizes by how far each is from its best (a curriculum), so no size is neglected; report the worst size, not only the mean.
+2. [x] **Table-size balance.** Sample table sizes by how far each is from its best (a curriculum), so no
+   size is neglected; report the worst size, not only the mean. `size_curriculum` (off by
+   default): no gain on two seeds; heads-up stays the worst size with up to 1.5x its share
+   of games. Every evaluation reports its worst size (PR #PRNUM).
 3. **League.** Prioritized fictitious self-play (opponents sampled by how often they beat the learner) and exploiter agents trained only to beat the current main agent, to keep the main agent robust.
 4. **Exploitability proxy.** Train a fresh best-response agent against a frozen model; how much it wins is how exploitable the model is.
 5. **Reward variants.** Win share (now) vs score margin vs rank; check which makes the strongest *winner*.
