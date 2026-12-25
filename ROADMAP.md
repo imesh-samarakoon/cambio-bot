@@ -98,9 +98,11 @@ the efficiency cores); train with the machine otherwise idle, or measure under t
    the swap rate by card difference; linear probes for "the looked-at card is lower" on the
    trunk, layer by layer (the input embedding as a control); and the value head's own
    comparison of swap vs keep. Then fix it where it breaks (policy, value or representation).
-9. **A rough ceiling.** A cheating player that sees every card (and a careful player given the same
+9. [x] **A rough ceiling.** A cheating player that sees every card (and a careful player given the same
    sight): how far above careful perfect information goes. That bounds the headroom left to
-   a fair player in a game this lucky.
+   a fair player in a game this lucky. `cheat:base=careful,call_max=99,call_lead=4` (sees every
+   hand, not the deck): 1.48 vs careful; in the base's field careful 0.81, the base 1.00, the
+   cheater 1.30, so the base has covered ~40% of careful-to-cheater (PR #22).
 
 ## Phase 4: variations of optimal play
 

@@ -5,6 +5,46 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-25 · a rough ceiling (ROADMAP 3.9): careful with perfect sight wins 1.48 vs careful; the network covers ~40% of that gap
+
+- **Code:** `cambio/agents/cheat.py`, `CheatAgent` (spec `cheat:base=careful[,careful's
+  arguments]` or `cheat:base=x.pt`): its inner agent is shown every card in every hand (its own
+  and every opponent's, always), never the deck's order. No training. Evaluation: 2,000 games
+  per size on the shared deals.
+- **Calling.** Careful's call thresholds were tuned for estimated totals. With exact ones,
+  calling whenever it leads every opponent by at least `call_lead` points (`call_max=99`) is
+  better: at 600 games per size, lead 1: 1.45, 2: 1.47, 3: 1.50, 4: 1.53, 5: 1.51, 7: 1.51
+  (default thresholds: 1.39). Lead 4 is used below.
+- **Results** (relative win rate, ± about 0.02 at n = 2 to 0.06 at n = 6):
+
+  | player | field | n=2 | n=3 | n=4 | n=5 | n=6 | mean |
+  |---|---|---|---|---|---|---|---|
+  | careful | careful | 0.97 | 1.05 | 1.03 | 0.91 | 1.00 | 0.99 |
+  | cheat (careful's calls) | careful | 1.09 | 1.26 | 1.46 | 1.48 | 1.52 | 1.36 |
+  | **cheat (lead 4)** | careful | 1.34 | 1.43 | 1.46 | 1.59 | 1.58 | **1.48** |
+  | margin-768 (the base, fair) | careful | 1.09 | 1.21 | 1.21 | 1.20 | 1.31 | 1.20 |
+  | careful | base | 0.88 | 0.86 | 0.77 | 0.77 | 0.76 | 0.81 |
+  | cheat (lead 4) | base | 1.28 | 1.21 | 1.22 | 1.36 | 1.42 | 1.30 |
+  | the base's own network, shown every card | careful | 1.04 | 1.05 | 1.10 | 0.99 | 1.03 | 1.04 |
+
+  (The base row is from the king diagnostic's run, 3,000 games per size; the last row at 600.)
+- **Reading:**
+  - Perfect sight is worth a lot even in a game this lucky, but far from everything: a careful
+    player that sees every hand wins 1.48x its share against careful, not n times.
+  - In a field of the base, careful scores 0.81, the base 1.00 and the cheater 1.30: the base
+    has come about 40% of the way from careful to a careful cheater. And the cheater is
+    careful's strategy with sight, not the best a player with sight could do, so the true
+    perfect-information ceiling is higher: the headroom for a fair player is at least this.
+  - Heads-up, the base (1.09 vs careful) already matches the cheater with careful's calls
+    (1.09); the tuned cheater reaches 1.34, mostly by when it calls (its scores are much higher
+    on both sides: it calls early, the moment it leads by 4). Sight pays most at big tables,
+    where there are more hands to track.
+  - A network shown every card plays worse (1.04): it never trained with full information.
+- **Decision:** the cheater stays as a yardstick (`cheat:base=careful,call_max=99,call_lead=4`).
+  There is real headroom left for a fair player, mostly at 4-6 players. Next (3.10, 3.11):
+  belief heads and the public move history, aimed at exactly what a cheater sees and a fair
+  player must infer.
+
 ## 2026-12-25 · decision-time search (ROADMAP 3.6): +0.02-0.04 vs careful at king swaps, 2.4x the play time
 
 - **Code:** this PR (evaluated from frozen worktrees of the same code). **What changed:** `cambio/agents/search.py`, `SearchAgent` (spec
