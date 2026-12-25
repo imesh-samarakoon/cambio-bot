@@ -81,6 +81,19 @@ def cmd_eval(args):
     print(res.table())
 
 
+def cmd_keep(args):
+    from cambio.eval.behaviour import format_keep, keep_check
+
+    rules = _rules(args)
+    opp = make_agent(args.opponent, rules, 2)
+    sizes = [int(x) for x in args.sizes.split(",")]
+    for spec in args.agents:
+        rec = keep_check(make_agent(spec, rules, 1), opp, rules, sizes=sizes,
+                         games_per_size=args.games)
+        print(format_keep(spec, rec))
+        print()
+
+
 def cmd_train(args):
     from cambio.train.config import load_config
     from cambio.train.ppo import train
@@ -328,6 +341,13 @@ def main(argv=None):
     e.add_argument("--memory", default=None)
     e.add_argument("--opp-memory", default=None)
     e.set_defaults(fn=cmd_eval)
+
+    kp = sub.add_parser("keep", help="behaviour check: does it keep a card it could slam later?")
+    kp.add_argument("agents", nargs="+")
+    kp.add_argument("--opponent", default="careful")
+    kp.add_argument("--games", type=int, default=1000, help="per table size")
+    kp.add_argument("--sizes", default="2,4,6")
+    kp.set_defaults(fn=cmd_keep)
 
     la = sub.add_parser("ladder", help="rate checkpoints against a fixed gauntlet, by table size")
     la.add_argument("targets", nargs="*", help="run directories and/or checkpoint files")
