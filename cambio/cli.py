@@ -81,6 +81,29 @@ def cmd_eval(args):
     print(res.table())
 
 
+def cmd_kings(args):
+    import json
+
+    from cambio.eval.kings import collect, format_report, report
+
+    rules = _rules(args)
+    net = make_agent(args.checkpoint, rules, 1)
+    opp = make_agent(args.opponent, rules, 2)
+    sizes = [int(x) for x in args.sizes.split(",")]
+    rec, rel = collect(net, opp, rules, sizes=sizes, games_per_size=args.games,
+                       policy=args.policy)
+    r = report(rec)
+    r["rel"] = rel
+    print(f"{args.checkpoint} vs {args.opponent}"
+          + (f", king decisions by {args.policy}" if args.policy else ""))
+    print("  relative win rate: " + ", ".join(f"n={n} {v:.3f}" for n, v in rel.items())
+          + f"; mean {sum(rel.values()) / len(rel):.3f}")
+    print(format_report(r))
+    if args.json:
+        with open(args.json, "w") as f:
+            json.dump(r, f, indent=1)
+
+
 def cmd_train(args):
     from cambio.train.config import load_config
     from cambio.train.ppo import train
@@ -328,6 +351,17 @@ def main(argv=None):
     e.add_argument("--memory", default=None)
     e.add_argument("--opp-memory", default=None)
     e.set_defaults(fn=cmd_eval)
+
+    ki = sub.add_parser("kings", help="king-decision diagnostic: swap rate, probes, value head")
+    ki.add_argument("checkpoint")
+    ki.add_argument("--opponent", default="careful")
+    ki.add_argument("--games", type=int, default=1500, help="per table size")
+    ki.add_argument("--sizes", default="2,4,6")
+    ki.add_argument("--policy", choices=["lower", "value"], default=None,
+                    help="override the king's decision: swap only for a lower card, or by the "
+                         "value head's comparison")
+    ki.add_argument("--json", default=None, help="write the report here")
+    ki.set_defaults(fn=cmd_kings)
 
     la = sub.add_parser("ladder", help="rate checkpoints against a fixed gauntlet, by table size")
     la.add_argument("targets", nargs="*", help="run directories and/or checkpoint files")
