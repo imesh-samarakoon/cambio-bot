@@ -22,6 +22,8 @@ make check                                        # lint + tests
 .venv/bin/cambio eval cheat:base=careful,call_max=99,call_lead=4 careful   # a ceiling: sees every hand
 .venv/bin/cambio exploit runs/my-run/latest.pt     # exploitability: a best response trained against it
 .venv/bin/cambio review runs/my-run                # watch how its play evolved, turn by turn
+.venv/bin/cambio kings runs/my-run/latest.pt       # king's swap: how often, and what the net knows
+.venv/bin/cambio keep careful runs/my-run/latest.pt  # does it keep a card it could still slam?
 .venv/bin/cambio plot runs/my-run                  # learning curves (runs/my-run/curves.png)
 .venv/bin/cambio info runs/my-run/latest.pt        # the commit, rules and config that made it
 .venv/bin/cambio profile --checkpoint runs/my-run/latest.pt  # where a training iteration's time goes

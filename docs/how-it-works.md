@@ -206,20 +206,23 @@ a king's swap) are learned slowly.
 - `cambio exploit`: trains a new player whose only goal is to beat a given network, to see whether
   it has a weakness that can be found.
 
-## Being tested now (not yet part of the main player)
+## Tried and kept on the shelf
 
-These are built and training; each will be kept only if it makes the player measurably stronger.
+These were built, trained twice and measured. None made the player stronger, so the main player
+does not use them; each can be switched back on for future experiments.
 
 - **What we learned from the king's swap.** The network almost always took a king's swap, even
   for a higher card. The two card tiles knew which card was lower, but the summary sheet that
   made the decision only partly did. We let the two card tiles score the swap themselves: one
   training run learned the decision well, another did not, and neither got stronger. So the
   information was there; what was missing was feedback strong enough to learn from (the swap
-  is rare and worth little per game). That pointed us to the belief heads.
+  is rare and worth little per game).
 - **Belief heads.** During practice only, the network is also asked to guess every hidden card
   and every player's total, and is told the true answers afterwards. This is not a rule: it is
   extra feedback that pushes the network to build the beliefs a strong player keeps in their head
-  ("what is that player probably holding?"), which it can then use however it likes.
+  ("what is that player probably holding?"), which it can then use however it likes. It worked
+  as a guessing game: the network went from guessing hidden cards right about 8% of the time
+  (the most common card left) to about 15%. But it did not win more.
 - **Public move history.** Each card tile also gets what the whole table has seen happen: each
   player's last three turns (drew and kept, or drew and threw, the value thrown, which power they
   used, whether a king swap happened), recent slams and missed slams, how long each card has been
@@ -236,13 +239,24 @@ These are built and training; each will be kept only if it makes the player meas
   if it never helps, it is ignored. Three things limit how much is absorbed: room (64 numbers per
   tile and two layers have to carry a lot), feedback (each cue is worth a little per game, in a
   game full of luck, so it takes many games to learn), and the window (only the last three turns
-  are written down). The belief heads help with the feedback: every hidden card gives a clear
-  right-or-wrong answer every turn, instead of one noisy result per game. We will see it work by
-  whether the history network guesses hidden cards better than one without history, whether it
-  wins more, and in behaviour checks.
-- **Behaviour checks.** `cambio keep` asks whether the network holds on to a high card while it
-  could still slam it later (copies of that rank still to be played) and lets it go once the
-  copies are gone. The current network already does this a little; careful does not.
+  are written down).
+
+  What happened: with the history, the network's guesses of hidden cards got a little better
+  (about 15.4% right instead of 14.8%), so it does read the cues. It still did not win more, and
+  it made practice about a third slower.
+- **Playing only 2-4 players.** Training only at tables of 2-4 did not make the network better at
+  those tables than the main player, which trains at 2-6. The bigger tables cost nothing.
+
+The pattern across all of these: the network can already work out more than it acts on. The next
+experiment is a bigger network (more room per tile, more layers), trained for longer.
+
+## Behaviour checks
+
+`cambio keep` asks whether the network holds on to a high card while it could still slam it later
+(copies of that rank still to be played) and lets it go once the copies are gone, at the same card
+values. Every network trained so far does: it is 15-24 points more likely to give up the high card
+once all its copies are played. Careful's rule ignores the copies. Nobody wrote this rule; the
+network learned it from practice.
 
 ## Glossary
 
