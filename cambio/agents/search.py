@@ -37,7 +37,6 @@ import torch
 
 from cambio.agents.base import Agent
 from cambio.agents.neural import NeuralAgent
-from cambio.env.encode import encode_batch
 from cambio.game import actions as A
 from cambio.game.engine import Game, Phase, View
 
@@ -88,6 +87,10 @@ class SearchAgent(Agent):
         self.searches = 0        # decisions searched, and changed from the network's choice
         self.changed = 0
 
+    @property
+    def history(self) -> bool:
+        return self.net.history
+
     def bind(self, games: list[Game]) -> None:
         self.games = games
 
@@ -96,7 +99,7 @@ class SearchAgent(Agent):
         acts = self.net.act_batch(views, ctx)
         if self.games is None:
             return acts
-        slots, glob, mask, n = encode_batch(views, self.net.values, self.net.discard_counts)
+        slots, glob, mask, n = self.net.encode(views)
         logits, _ = self.net.model(*(torch.from_numpy(x) for x in (slots, glob, mask, n)))
         probs = torch.softmax(logits, -1)
         for i, (v, (gi, seat)) in enumerate(zip(views, ctx, strict=True)):
@@ -143,7 +146,7 @@ class SearchAgent(Agent):
         steps = 0
         live = [i for i, s in enumerate(sims) if not s.over]
         while live and (self.depth is None or steps < self.depth):
-            views = [sims[i].view(sims[i].actor) for i in live]
+            views = [sims[i].view(sims[i].actor, self.net.history) for i in live]
             for i, a in zip(live, self.net.act_batch(views, [(i, sims[i].actor) for i in live]),
                             strict=True):
                 sims[i].step(a)
@@ -152,8 +155,8 @@ class SearchAgent(Agent):
         out = [s.shares[p] if s.over else 0.0 for s in sims]
         if live:
             seat = {i: p if self.read == "self" else sims[i].actor for i in live}
-            views = [sims[i].view(seat[i]) for i in live]
-            t = encode_batch(views, self.net.values, self.net.discard_counts)
+            views = [sims[i].view(seat[i], self.net.history) for i in live]
+            t = self.net.encode(views)
             _, vlogits = self.net.model(*(torch.from_numpy(x) for x in t))
             wins = torch.softmax(vlogits, -1)
             for k, i in enumerate(live):

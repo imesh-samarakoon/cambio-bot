@@ -60,7 +60,7 @@ def cmd_play(args):
             for p in range(n):
                 print(f"   p{p} [{agents[p].name:9s}] {_hand(g, p)}  = {g.hand_value(p)}")
         actor, phase = g.actor, g.phase.name
-        a = agents[actor].act(g.view(actor))
+        a = agents[actor].act(g.view(actor, getattr(agents[actor], "history", False)))
         held = f" (holding {cards.name(g.held)})" if g.held >= 0 else ""
         print(f"   p{actor} {phase.lower():11s} {A.name(a)}{held}")
         g.step(a)
@@ -79,6 +79,19 @@ def cmd_eval(args):
                    memory=_mem(args.memory), opp_memory=_mem(args.opp_memory))
     print(f"{args.candidate} vs {args.opponent}")
     print(res.table())
+
+
+def cmd_keep(args):
+    from cambio.eval.behaviour import format_keep, keep_check
+
+    rules = _rules(args)
+    opp = make_agent(args.opponent, rules, 2)
+    sizes = [int(x) for x in args.sizes.split(",")]
+    for spec in args.agents:
+        rec = keep_check(make_agent(spec, rules, 1), opp, rules, sizes=sizes,
+                         games_per_size=args.games)
+        print(format_keep(spec, rec))
+        print()
 
 
 def cmd_kings(args):
@@ -352,6 +365,12 @@ def main(argv=None):
     e.add_argument("--opp-memory", default=None)
     e.set_defaults(fn=cmd_eval)
 
+    kp = sub.add_parser("keep", help="behaviour check: does it keep a card it could slam later?")
+    kp.add_argument("agents", nargs="+")
+    kp.add_argument("--opponent", default="careful")
+    kp.add_argument("--games", type=int, default=1000, help="per table size")
+    kp.add_argument("--sizes", default="2,4,6")
+    kp.set_defaults(fn=cmd_keep)
     ki = sub.add_parser("kings", help="king-decision diagnostic: swap rate, probes, value head")
     ki.add_argument("checkpoint")
     ki.add_argument("--opponent", default="careful")

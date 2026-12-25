@@ -18,10 +18,10 @@ from cambio.nn.model import CambioNet, NetConfig, load, save
 RULES = load_rules("standard")
 
 
-def _agent(king_pointer=False, record=False, seed=1):
+def _agent(king_pointer=False, record=False, seed=1, **flags):
     """A random network that never passes (PASS = 4), so it plays its kings to the decision."""
     torch.manual_seed(seed)
-    net = CambioNet(NetConfig(d_model=16, layers=2, heads=2, king_pointer=king_pointer))
+    net = CambioNet(NetConfig(d_model=16, layers=2, heads=2, king_pointer=king_pointer, **flags))
     with torch.no_grad():
         net.fixed_head.bias[A.PASS] = -20.0
     return NeuralAgent(net, RULES.values, seed=seed, record=record)
@@ -97,6 +97,19 @@ def test_an_override_plays_the_rule_it_names():
 def test_collect_plays_the_arenas_tables():
     rec, rel = collect(_agent(), _agent(seed=2), RULES, sizes=(2, 4), games_per_size=20)
     assert set(rel) == {2, 4} and all(v >= 0 for v in rel.values())
+
+
+def test_the_diagnostic_runs_on_a_net_that_reads_the_move_history():
+    games = _at_king_decisions(10)
+    rec = KingRecorder(_agent(history=True, belief=True), RULES)
+    assert rec.history                                     # the runner gives it history views
+    rec.bind(games)
+    rec.act_batch([g.view(g.actor, True) for g in games],
+                  [(i, g.actor) for i, g in enumerate(games)])
+    assert len(rec.rec) == len(games)
+    agent = _agent(history=True)
+    _, rel = collect(agent, _agent(seed=2), RULES, sizes=(2,), games_per_size=6)
+    assert set(rel) == {2}
 
 
 def test_the_recorder_does_not_change_the_game():

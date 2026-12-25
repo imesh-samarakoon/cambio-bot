@@ -46,13 +46,17 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
 - `game/actions.py`: one fixed action space (6 fixed + `MAX_SEATS x MAX_SLOTS` slot actions);
   slot actions use seats *relative to the actor*.
 - `env/encode.py`: `View` -> arrays (48 position tokens + a global vector + legal mask). Reads
-  only the View: `test_encoding_sees_only_what_the_player_knows` fails on a leak.
+  only the View: `test_encoding_sees_only_what_the_player_knows` fails on a leak. A net with
+  `history` reads `HIST_DIM` more columns per token (the public move history, from
+  `Game.view(p, history=True)`; the runner asks for it when an agent's `history` is true).
+  `truth(g, p)` is the belief heads' targets, from the game, never an input.
 - `env/runner.py`: `play(games, seats)` runs many games, batching each agent's decisions.
 - `agents/`: `RandomAgent`, `HeuristicAgent` (the simple yardstick), `CarefulAgent`
   (`careful.py`: card counting, opponent tracking, learns its hand to slam; the strong
   yardstick), `NeuralAgent` (optionally records decisions for training).
 - `nn/model.py`: `CambioNet`, transformer over position tokens, pointer policy head, per-seat
-  win-share value head. **Feed-forward on purpose**: no RNN, so the engine's memory cap binds.
+  win-share value head; optional belief heads (`belief`: each card's class, each seat's total,
+  auxiliary losses in `ppo.belief_loss`). **Feed-forward on purpose**: no RNN, so the engine's memory cap binds.
   Only card positions attend (`skip_empty`), packed to the longest row: about half the
   arithmetic; checkpoints saved before it load with `skip_empty=False` and play as trained.
 - `train/`: `config.py` (`TrainConfig` from `configs/train/*.yml`), `rollout.py` (worker

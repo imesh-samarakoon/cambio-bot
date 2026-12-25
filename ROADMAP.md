@@ -88,7 +88,7 @@ the efficiency cores); train with the machine otherwise idle, or measure under t
    compute. `search:ckpt=…`: kings only, 8 worlds, 4 decisions ahead, value from the searcher's
    own view: +0.02 to +0.04 vs careful on four win-reward models for 2.4x the play time; +0.007
    on the margin base. Searching Cambio calls lowered strength; off by default (PR #20).
-7. **Scaling sweep.** At 768 games per iteration and the margin reward: d_model x layers 64x2
+7. **Scaling sweep.** *(Next: deferred until 3.10-3.12, now done.)* At 768 games per iteration and the margin reward: d_model x layers 64x2
    (base), 128x3, 256x4, the larger nets given longer runs (750-1,000 iterations, since a bigger
    net needs more data before it plateaus), a second seed where a gain is near the spread. If
    strength keeps rising with size, scale up; if it flattens, capacity is not the limit. 128x3
@@ -107,6 +107,26 @@ the efficiency cores); train with the machine otherwise idle, or measure under t
    a fair player in a game this lucky. `cheat:base=careful,call_max=99,call_lead=4` (sees every
    hand, not the deck): 1.48 vs careful; in the base's field careful 0.81, the base 1.00, the
    cheater 1.30, so the base has covered ~40% of careful-to-cheater (PR #22).
+10. [x] **Belief heads.** Auxiliary targets from the true game: each hidden card's class (from its
+    position token) and each seat's hand total (from the global token). Not rules: a dense,
+    low-noise signal that makes the trunk build the beliefs a strong player needs (what is
+    each opponent likely holding), which the policy can then use. Judged on the ladder and
+    the careful field, two seeds, and on how well the beliefs themselves are predicted.
+    Hidden cards guessed right 14-15% (from ~8%), but no gain in strength (careful 1.10-1.15 vs
+    the base's 1.12-1.18 at 2-4 players). Off by default (`net.belief`).
+11. [x] **Public move history.** What each seat did on its last few turns (drew from the deck or
+    took the discard, kept the card or threw it, used a power, slammed, called), and how long
+    each slot has held its card: the cues a human reads to guess who is about to call. Public
+    information, so a memory cap does not apply to it (noted in docs/rules.md). An optional
+    input (`net.history`): checkpoints without it keep loading. With it, also which seats have
+    looked at each card. It improves the beliefs a little (15.4% vs 14.8% with them), not
+    strength (1.15-1.16), and slows rollouts ~35%. Off by default.
+12. [x] **Behaviour checks.** Does the network keep a card it could slam later? P(keep a known own
+    card of rank r, when a replacement is on offer) by how many copies of r are still unseen,
+    at the same card values. Run on the base, the belief net and the history net. `cambio keep`:
+    every network lets a high card go more once its rank's copies are all played (+15-24 points;
+    careful: none); about the same with or without belief or history. Training at 2-4 players
+    only did not help at 2-4, so the goal stays 2-6 (one PR for 3.10-3.12: shared code).
 
 ## Phase 4: variations of optimal play
 

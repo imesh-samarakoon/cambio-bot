@@ -5,6 +5,74 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-25 · belief heads, public move history, the keep check (ROADMAP 3.10-3.12): the beliefs are learned, the history helps them a little, neither makes a stronger player
+
+- **Code:** `net.belief` (3.10): two auxiliary heads, each hidden card's class from its position
+  token and each seat's total from the global token, trained on the true game
+  (`encode.truth`, cross-entropy on cards the decider does not know, MSE on total / 10;
+  `belief_coef` 0.5); never inputs. `net.history` (3.11): each slot token also carries the public
+  move history: each seat's last 3 turns (deck or discard, kept or threw the draw, the value
+  thrown, the power used, a king swap), its last slam and missed slam, how long each card has
+  been where it is and how it got there, and which seats have looked at it since (`seen`, which
+  follows the card; never what it is). `cambio keep` (3.12): at every decision where the player
+  knows its whole hand and drew a card lower than its unique highest one, P(replace the high
+  card) by how many copies of the high card's rank are still unplayed, standardized over the
+  (high card, drawn card) cells, so only the copies differ.
+- **Configs:** `configs/train/phase3/{base,belief,history,belief-history}-n24(-s1).yml`: the
+  base (margin, 768 games, 500 iterations) at **2-4 players only**, seeds 0 and 1
+  (belief-history one seed). Commits `5da83da`; the seed-1 belief and history runs `2983121`
+  (a config rename only).
+- **Strength** (2,000 games per size, ± 0.02-0.04 per size; ladder at 2-4 players, ± 7,
+  `runs/n24-ladder.txt`):
+
+  | run | n=2 | n=3 | n=4 | careful | heuristic | ladder |
+  |---|---|---|---|---|---|---|
+  | margin-768 (the base, trained at 2-6) | 1.10 | 1.21 | 1.23 | **1.18** | 2.01 | **1214** |
+  | base-n24 | 1.09 | 1.13 | 1.14 | 1.12 | 1.99 | 1202 |
+  | base-n24, seed 1 | 1.08 | 1.23 | 1.22 | 1.18 | 2.00 | 1212 |
+  | belief-n24 | 1.11 | 1.17 | 1.15 | 1.15 | 2.01 | 1197 |
+  | belief-n24, seed 1 | 1.07 | 1.13 | 1.10 | 1.10 | 1.93 | 1204 |
+  | history-n24 | 1.09 | 1.17 | 1.22 | 1.16 | 1.93 | 1196 |
+  | history-n24, seed 1 | 1.06 | 1.15 | 1.25 | 1.15 | 1.88 | 1196 |
+  | belief-history-n24 | 1.05 | 1.19 | 1.12 | 1.12 | 1.95 | 1201 |
+
+- **The beliefs** (top-1 accuracy on the cards the decider does not know, end of training):
+  belief 14.8% / 13.9% (seeds 0, 1), belief + history **15.4%**, from ~8% at the start (about
+  the most common card left); belief + history led belief alone at the same iteration through
+  training (13.4% vs 12.5% at 188). Total loss 0.243 / 0.250 vs 0.226 with history.
+- **The keep check** (3,000 games per size, n = 2-4, vs careful; P(replace the high card),
+  standardized, `runs/keep24.txt`):
+
+  | player | 3 copies left | 0 left | gap |
+  |---|---|---|---|
+  | careful | 84.0% | 83.9% | -0.1 |
+  | margin-768 | 36.2% | 53.9% | +17.7 |
+  | base-n24 / seed 1 | 44.4% / 35.8% | 67.8% / 50.4% | +23.4 / +14.6 |
+  | belief-n24 / seed 1 | 36.0% / 45.8% | 59.1% / 66.7% | +23.1 / +20.9 |
+  | history-n24 / seed 1 | 40.6% / 35.9% | 54.7% / 59.5% | +14.1 / +23.6 |
+  | belief-history-n24 | 39.4% | 56.1% | +16.7 |
+
+- **Reading:**
+  - **Every network has learned the J nuance; careful has not.** All of them hold a high card
+    more while copies of its rank are still to be played, and let it go once they are gone,
+    by 15-24 points; careful's rule ignores the copies. The gap is about the same with and
+    without belief heads or history (means: base 19, belief 22, history 19): the base already
+    learned what the check measures.
+  - **The beliefs are learned, and the history feeds them**: the trunk does build "what is that
+    card probably", and reading the move history makes those guesses slightly better. But the
+    policy does not turn them into wins: every variant is within the seed spread of the base
+    (careful 1.10-1.18, the two plain base seeds alone 1.12 and 1.18; ladder 1196-1214, all
+    below the 2-6 base). The king diagnostic (3.8) found the same: the information reaches the
+    trunk, the learning signal to act on it is what is weak.
+  - **Training at 2-4 players only did not help at 2-4 players**: the base trained at 2-6
+    scores the same or better there (careful 1.18, ladder 1214 vs 1202 / 1212). The extra table
+    sizes cost nothing, so the goal stays 2-6.
+  - History costs ~35% of rollout speed (23k vs 36k decisions/s).
+- **Decision:** `belief` and `history` stay in the code, off by default (checkpoints without
+  them load as before); `cambio keep` stays as a behaviour check. base.yml unchanged (2-6
+  players). Next: the scaling sweep (3.7), the one lever of the three not yet measured; the
+  belief heads are worth re-trying on a larger net, where the trunk has more room for beliefs.
+
 ## 2026-12-25 · king-decision diagnostic (ROADMAP 3.8): the information reaches the cards, the signal to use it is weak; the king pointer is not kept
 
 - **Code:** `cambio/eval/kings.py`, `cambio kings ckpt [--policy lower|value]`: plays the network

@@ -16,7 +16,7 @@ import numpy as np
 
 from cambio.game import actions as A
 from cambio.game import cards
-from cambio.game.engine import N_PHASES, View
+from cambio.game.engine import HIST_TURNS, N_PHASES, SLOT_HOW, TURN_FEATURES, View
 
 N_TOKENS = A.MAX_SEATS * A.MAX_SLOTS
 _CLS = cards.N_CLASSES + 1  # + "unknown"/"none"
@@ -25,6 +25,20 @@ _CLS = cards.N_CLASSES + 1  # + "unknown"/"none"
 S_OCC, S_SEAT, S_CLS, S_VAL, S_LOCK, S_SEL, S_PEND = 0, 1, 2, 2 + _CLS, 3 + _CLS, 4 + _CLS, 5 + _CLS
 S_LOOK = 6 + _CLS  # the opponent card a king showed (KING_DECIDE: swap it with S_SEL's card?)
 SLOT_DIM = 7 + _CLS
+
+# public move history (ROADMAP 3.11), only for a net built with history: extra columns after
+# SLOT_DIM on every slot token. Per seat (on each of its tokens): its last HIST_TURNS turns,
+# newest first, and how recently it slammed and missed a slam; per slot: how long its card has
+# been there, in rounds (capped at H_AGE_ROUNDS), how it got there, and which seats have looked
+# at it since (who knows this card, never what it is).
+H_TURNS = 0
+H_SLAM = HIST_TURNS * len(TURN_FEATURES)
+H_AGE = H_SLAM + 2
+H_HOW = H_AGE + 1
+H_SEEN = H_HOW + len(SLOT_HOW)  # one flag per relative seat: has looked at this card here
+HIST_DIM = H_SEEN + A.MAX_SEATS
+H_AGE_ROUNDS = 5.0
+H_SLAM_ROUNDS = 3.0
 
 # global features
 _G = {}
@@ -50,7 +64,8 @@ def encode_into(
     v: View, slots: np.ndarray, glob: np.ndarray, mask: np.ndarray,
     values: tuple[int, ...], discard_counts: bool = True,
 ) -> None:
-    """Write one view into preallocated rows (zeroed here)."""
+    """Write one view into preallocated rows (zeroed here). ``slots`` wider than SLOT_DIM gets
+    the move history in its extra columns."""
     slots.fill(0)
     glob.fill(0)
     mask.fill(False)
@@ -105,11 +120,52 @@ def encode_into(
         glob[_G["cap"] + 1] = v.memory_cap / 10
 
     mask[list(v.legal)] = True
+    if slots.shape[-1] > SLOT_DIM:
+        _history_into(v, slots[:, SLOT_DIM:])
 
 
-def encode_batch(views: list[View], values, discard_counts: bool = True):
+def _history_into(v: View, h: np.ndarray) -> None:
+    n = v.n_players
+    if not v.slot_since:
+        raise ValueError("this view has no move history: build it with Game.view(p, history=True)")
+    for rs in range(n):
+        seat = np.zeros(H_AGE, dtype=np.float32)
+        for k, turn in enumerate(v.recent[rs]):
+            seat[H_TURNS + k * len(TURN_FEATURES): H_TURNS + (k + 1) * len(TURN_FEATURES)] = turn
+        for j, last in enumerate((v.last_slam[rs], v.last_miss[rs])):
+            if last >= 0:
+                seat[H_SLAM + j] = max(0.0, 1 - (v.turn - last) / n / H_SLAM_ROUNDS)
+        base = rs * A.MAX_SLOTS
+        for s, occ in enumerate(v.occupied[rs]):
+            if not occ:
+                continue
+            row = h[base + s]
+            row[:H_AGE] = seat
+            row[H_AGE] = min((v.turn - v.slot_since[rs][s]) / n / H_AGE_ROUNDS, 1.0)
+            row[H_HOW + v.slot_how[rs][s]] = 1
+            row[H_SEEN: H_SEEN + n] = v.slot_seen[rs][s]
+
+
+def truth(g, p: int, values) -> tuple[np.ndarray, np.ndarray]:
+    """Training targets for the belief heads, from the true game (never an input): the class of
+    the card at every position (-1: none), laid out as the slot tokens are, and every seat's
+    hand total, by relative seat (0 where absent)."""
+    classes = np.full(N_TOKENS, -1, dtype=np.int64)
+    totals = np.zeros(A.MAX_SEATS, dtype=np.float32)
+    for rs in range(g.n):
+        hand = g.hands[(p + rs) % g.n]
+        for s, c in enumerate(hand):
+            if c >= 0:
+                k = cards.card_class(c)
+                classes[rs * A.MAX_SLOTS + s] = k
+                totals[rs] += values[k]
+    return classes, totals
+
+
+def encode_batch(views: list[View], values, discard_counts: bool = True, history: bool = False):
+    """``history``: slot tokens carry the public move history too (SLOT_DIM + HIST_DIM wide)."""
     b = len(views)
-    slots = np.zeros((b, N_TOKENS, SLOT_DIM), dtype=np.float32)
+    slots = np.zeros((b, N_TOKENS, SLOT_DIM + (HIST_DIM if history else 0)), dtype=np.float32)
     glob = np.zeros((b, GLOBAL_DIM), dtype=np.float32)
     mask = np.zeros((b, A.N_ACTIONS), dtype=bool)
     seats = np.zeros((b,), dtype=np.int64)

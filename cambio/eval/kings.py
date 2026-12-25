@@ -28,7 +28,6 @@ import torch
 
 from cambio.agents.base import Agent
 from cambio.agents.neural import NeuralAgent
-from cambio.env.encode import encode_batch
 from cambio.env.runner import play
 from cambio.game import Game, Rules
 from cambio.game import actions as A
@@ -67,6 +66,11 @@ class KingRecorder(Agent):
 
     def bind(self, games: list[Game]) -> None:
         self.games = games
+
+    @property
+    def history(self) -> bool:
+        """Views carry the public move history when the network reads it."""
+        return self.net.history
 
     @torch.no_grad()
     def act_batch(self, views, ctx) -> list[int]:
@@ -115,8 +119,7 @@ class KingRecorder(Agent):
         """Policy logits, the global token after the input embedding and every layer, and the
         final own and looked-at token states."""
         model = self.net.model
-        t = [torch.from_numpy(x) for x in
-             encode_batch(views, self.net.values, self.net.discard_counts)]
+        t = [torch.from_numpy(x) for x in self.net.encode(views)]
         caught: list[torch.Tensor] = []
         hooks = [layer.register_forward_hook(lambda _m, _i, out: caught.append(out[:, 0]))
                  for layer in model.trunk.layers]
@@ -138,8 +141,8 @@ class KingRecorder(Agent):
         out = [g.shares[p] if g.over else 0.0 for g, p in zip(games, seats, strict=True)]
         live = [i for i, g in enumerate(games) if not g.over]
         if live:
-            views = [games[i].view(seats[i]) for i in live]
-            t = encode_batch(views, self.net.values, self.net.discard_counts)
+            views = [games[i].view(seats[i], self.net.history) for i in live]
+            t = self.net.encode(views)
             _, vlogits = self.net.model(*(torch.from_numpy(x) for x in t))
             wins = torch.softmax(vlogits, -1)[:, 0]
             for k, i in enumerate(live):
