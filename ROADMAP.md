@@ -88,6 +88,19 @@ the efficiency cores); train with the machine otherwise idle, or measure under t
    compute. `search:ckpt=…`: kings only, 8 worlds, 4 decisions ahead, value from the searcher's
    own view: +0.02 to +0.04 vs careful on four win-reward models for 2.4x the play time; +0.007
    on the margin base. Searching Cambio calls lowered strength; off by default (PR #20).
+7. **Scaling sweep.** At 768 games per iteration and the margin reward: d_model x layers 64x2
+   (base), 128x3, 256x4, the larger nets given longer runs (750-1,000 iterations, since a bigger
+   net needs more data before it plateaus), a second seed where a gain is near the spread. If
+   strength keeps rising with size, scale up; if it flattens, capacity is not the limit. 128x3
+   alone matched batch 768's gain in 3.1 but the two were never stacked.
+8. **King-decision diagnostic.** The network swaps at ~99-100% of king decisions, even for a
+   higher card, though it has seen both cards since PR #7. Find where the information is lost:
+   the swap rate by card difference; linear probes for "the looked-at card is lower" on the
+   trunk, layer by layer (the input embedding as a control); and the value head's own
+   comparison of swap vs keep. Then fix it where it breaks (policy, value or representation).
+9. **A rough ceiling.** A cheating player that sees every card (and a careful player given the same
+   sight): how far above careful perfect information goes. That bounds the headroom left to
+   a fair player in a game this lucky.
 
 ## Phase 4: variations of optimal play
 
