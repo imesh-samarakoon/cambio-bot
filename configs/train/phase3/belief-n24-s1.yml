@@ -1,5 +1,5 @@
 # ROADMAP 3.10: base (margin, 768 games) with the belief heads. At 2-4 players.
-name: belief-s1-n24
+name: belief-n24-s1
 rules: standard
 players: [2, 3, 4]         # 2-4 players only (2026-12-25)
 memory: [null]          # null = perfect recall; e.g. [5] caps every seat at 5 cards
