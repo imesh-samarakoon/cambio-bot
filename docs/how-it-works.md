@@ -156,8 +156,8 @@ flowchart LR
 
 With only two layers and 64 numbers per tile, there is a limit to how much can be gathered into
 one place. Our measurements found exactly that at the king's swap: the two card tiles knew
-perfectly well which card was lower, but the summary sheet only partly did (one of the things
-being tested below gives that decision to the card tiles themselves).
+perfectly well which card was lower, but the summary sheet only partly did (see what we learned
+from that below).
 
 **It also predicts who will win.** Beside the move scores, the summary sheet estimates each
 player's chance of winning from here. This is not used to pick moves directly; it is how the
@@ -210,9 +210,12 @@ a king's swap) are learned slowly.
 
 These are built and training; each will be kept only if it makes the player measurably stronger.
 
-- **A king's-swap pointer.** We found the network almost always takes a king's swap, even for a
-  higher card. The information was on the two card tiles but got lost on the way to the summary
-  sheet, which made the decision. The fix lets those two card tiles score the swap themselves.
+- **What we learned from the king's swap.** The network almost always took a king's swap, even
+  for a higher card. The two card tiles knew which card was lower, but the summary sheet that
+  made the decision only partly did. We let the two card tiles score the swap themselves: one
+  training run learned the decision well, another did not, and neither got stronger. So the
+  information was there; what was missing was feedback strong enough to learn from (the swap
+  is rare and worth little per game). That pointed us to the belief heads.
 - **Belief heads.** During practice only, the network is also asked to guess every hidden card
   and every player's total, and is told the true answers afterwards. This is not a rule: it is
   extra feedback that pushes the network to build the beliefs a strong player keeps in their head
