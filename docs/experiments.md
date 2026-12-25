@@ -5,6 +5,54 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-25 · reward variants (ROADMAP 3.5): the score-margin reward makes the stronger winner; base.yml uses it
+
+- **Commit:** `9d209bb` (stamped). **What changed:** `reward:` picks what each seat earns at the
+  end of a game, always as shares of 1, so the value head (a distribution over seats) and parity
+  (1/n) stay as they were:
+  - `win` (the old default): the win share, 1 to the lowest hand, split on a tie;
+  - `rank`: the Borda share, the seats it beat, with ties counting half;
+  - `margin`: softmax(-score / `margin_temp`), with temp 5. The lower its hand against the
+    others, the more it earns, by how much and not only in what order.
+
+  **Configs:** `configs/train/phase3/reward-{rank,margin}(-s1).yml` (base at 384 games, seeds 0
+  and 1). Because margin led at 384, it was checked again at the 3.1 default:
+  `base-768(-s1).yml` vs `reward-margin-768(-s1).yml`.
+- **Strength, same seeds, 2,000 games per size** (relative win rate, a win counts the same under
+  every reward; ladders `runs/phase3-ladder.txt` and `runs/phase3-768.txt`, ± 5):
+
+  | run | n=2 | n=3 | n=4 | n=5 | n=6 | careful | ladder | vs heuristic |
+  |---|---|---|---|---|---|---|---|---|
+  | base (384), seeds 0 / 1 | | | | | | 1.13 / 1.07 | 1197 / 1190 | 2.29 / 2.20 |
+  | rank | 0.95 | 1.09 | 1.06 | 1.02 | 1.07 | 1.04 | 1195 | 2.25 |
+  | rank, seed 1 | 1.01 | 1.09 | 1.13 | 1.15 | 1.06 | 1.09 | 1206 | 2.31 |
+  | margin | 1.03 | 1.12 | 1.12 | 1.13 | 1.05 | 1.09 | 1214 | 2.34 |
+  | margin, seed 1 | 1.05 | 1.17 | 1.18 | 1.12 | 1.14 | 1.13 | 1222 | 2.40 |
+  | base-768 | 1.05 | 1.13 | 1.13 | 1.15 | 1.25 | 1.14 | 1219 | 2.29 |
+  | base-768, seed 1 | 1.06 | 1.19 | 1.22 | 1.17 | 1.32 | 1.19 | 1219 | 2.32 |
+  | **margin-768** | 1.10 | 1.21 | 1.23 | 1.17 | 1.30 | **1.20** | **1238** | **2.45** |
+  | **margin-768, seed 1** | 1.07 | 1.14 | 1.27 | 1.22 | 1.25 | **1.19** | **1233** | **2.44** |
+
+  The ladder by size: margin-768 1174, 1227, 1260, 1266, 1263; base-768 1153, 1187, 1235, 1258,
+  1261 (seed 0 of each).
+- **Reading:**
+  - **Margin** is the strongest winner on both batch sizes. On the ladder: 1214 and 1222 at 384
+    (every other Phase 3 variant sits at 1205-1210), and 1238 and 1233 at 768 against base-768's
+    1219 and 1219, or +16 on two seeds. Against the heuristic field it is the best of any run
+    (2.44-2.45 vs 2.29-2.32 at 768). Against careful it ties or leads (1.20 and 1.19 vs 1.14
+    and 1.19). The gain is largest heads-up and at three players, the weak sizes (ladder
+    +21 and +40 at n = 2 and 3 on seed 0).
+  - A plausible reason: the win share is all-or-nothing, so a seat that is far behind gets the
+    same 0 whatever it does. The margin reward still rewards cutting a losing hand, and that
+    signal is denser and still points toward being lowest when the game ends.
+  - **Rank** is no better than win (1.04 and 1.09 on careful, 1195 and 1206 on the ladder):
+    beating the seats in the middle is not what wins.
+  - The run time is unchanged (35-40 min at 768).
+- **Decision (flag for review):** `configs/train/base.yml` now trains with `reward: margin`
+  (`margin_temp: 5`, not tuned). The code default stays `win`, so older configs mean what they
+  did. The value head of a margin model predicts margin shares, not win probabilities. Search
+  (3.6) still works with it, but its gain there is smaller (below).
+
 ## 2026-12-25 · exploitability proxy (ROADMAP 3.4): no model is measurably exploitable at 500 iterations
 
 - **Commit:** `9d209bb` (stamped). **What changed:** `cambio exploit TARGET` trains a best response

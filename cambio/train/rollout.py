@@ -7,6 +7,7 @@ win shares seen from the deciding seat (the value target).
 
 from __future__ import annotations
 
+import math
 import random
 import time
 
@@ -59,7 +60,8 @@ def collect(task: dict) -> dict:
         else:
             seats.append([learner] * n)
     play(games, seats)
-    out = _to_batch(learner.buffer, games, cfg["gae_lambda"])
+    out = _to_batch(learner.buffer, games, cfg["gae_lambda"], cfg.get("reward", "win"),
+                    cfg.get("margin_temp", 5.0))
     # how the learner fared against the snapshot: its mean head-to-head chance per league game
     xs = [head_to_head(games[i].shares[me], games[i].n) for i, me in league]
     out["league_x"] = np.asarray([sum(xs) / len(xs) if xs else 0.0])
@@ -68,7 +70,34 @@ def collect(task: dict) -> dict:
     return out
 
 
-def _to_batch(buffer: list[dict], games: list[Game], lam: float) -> dict:
+REWARDS = ("win", "rank", "margin")
+
+
+def outcome(g: Game, kind: str = "win", temp: float = 5.0) -> list[float]:
+    """What each seat earned, as shares of 1 (the value head's target is a distribution over
+    seats, and a seat's reward is its share; parity is 1/n under every kind):
+
+    - ``win``: its win share (1 to the lowest hand, split on a tie);
+    - ``rank``: its Borda share: the seats it beat (a lower hand), ties counting half, over all
+      n (n - 1) / 2 such pairs;
+    - ``margin``: softmax(-score / temp): the lower its hand against the others, the more, by
+      the margin and not only the order."""
+    if kind == "win":
+        return list(g.shares)
+    s = g.scores
+    if kind == "rank":
+        beat = [sum((s[p] < s[q]) + 0.5 * (s[p] == s[q]) for q in range(g.n) if q != p)
+                for p in range(g.n)]
+        return [b / (g.n * (g.n - 1) / 2) for b in beat]
+    if kind == "margin":
+        lo = min(s)
+        e = [math.exp(-(x - lo) / temp) for x in s]
+        return [x / sum(e) for x in e]
+    raise ValueError(f"unknown reward {kind!r}: one of {', '.join(REWARDS)}")
+
+
+def _to_batch(buffer: list[dict], games: list[Game], lam: float, kind: str = "win",
+              temp: float = 5.0) -> dict:
     cat = {k: np.concatenate([b[k] for b in buffer]) for k in buffer[0]}
     ctx = cat.pop("ctx")
     m = len(ctx)
@@ -81,7 +110,8 @@ def _to_batch(buffer: list[dict], games: list[Game], lam: float) -> dict:
     value = cat["value"]
     for (gi, seat), idx in traj.items():
         g = games[gi]
-        rel = [g.shares[(seat + r) % g.n] for r in range(g.n)]
+        won = outcome(g, kind, temp)
+        rel = [won[(seat + r) % g.n] for r in range(g.n)]
         shares[idx, : g.n] = rel
         reward = rel[0]
         last = 0.0

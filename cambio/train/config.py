@@ -43,6 +43,10 @@ class TrainConfig:
     lr_final: float | None = None
     entropy_final: float | None = None
     value_coef: float = 0.5
+    # what a game pays each seat (rollout.outcome), as shares of 1: win (win share), rank
+    # (Borda: seats beaten, ties half), margin (softmax of -score / margin_temp)
+    reward: str = "win"
+    margin_temp: float = 5.0
     gae_lambda: float = 0.95
     max_grad_norm: float = 1.0
     # decoupled PPO: clip around the weights at the update's start, reweight the advantage by
@@ -99,4 +103,7 @@ def load_config(path: str | Path | None = None, **overrides) -> TrainConfig:
         raise ValueError(f"unknown config key(s): {sorted(unknown)}")
     if "net" in raw and isinstance(raw["net"], dict):
         raw["net"] = NetConfig(**raw["net"])
-    return TrainConfig(**raw)
+    cfg = TrainConfig(**raw)
+    if cfg.reward not in ("win", "rank", "margin"):
+        raise ValueError(f"unknown reward {cfg.reward!r}: win | rank | margin")
+    return cfg
