@@ -7,7 +7,7 @@ import numpy as np
 import torch
 
 from cambio.agents.neural import NeuralAgent
-from cambio.env.encode import H_AGE, H_HOW, HIST_DIM, SLOT_DIM, encode_batch
+from cambio.env.encode import H_AGE, H_HOW, H_SEEN, HIST_DIM, SLOT_DIM, encode_batch
 from cambio.env.runner import play
 from cambio.game import Game, load_rules
 from cambio.game import actions as A
@@ -103,7 +103,12 @@ def test_the_history_columns_only_extend_the_encoding():
         np.testing.assert_array_equal(x, y)
     h = hist[0][0, :, SLOT_DIM:]
     occ = plain[0][0, :, 0] > 0
-    assert (h[occ, H_HOW:].sum(-1) == 1).all() and (h[~occ] == 0).all()
+    assert (h[occ, H_HOW:H_SEEN].sum(-1) == 1).all() and (h[~occ] == 0).all()
+    for rs in range(4):                                    # who has seen each card
+        for s, flags in enumerate(v.slot_seen[rs]):
+            if v.occupied[rs][s]:
+                row = h[rs * A.MAX_SLOTS + s, H_SEEN:]
+                assert list(row[:4]) == [float(f) for f in flags] and not row[4:].any()
     assert ((h[:, H_AGE] >= 0) & (h[:, H_AGE] <= 1)).all()
 
 
@@ -125,3 +130,44 @@ def test_a_history_net_plays_and_an_old_checkpoint_loads_without_it(tmp_path):
     cfg.pop("history")
     torch.save({"config": cfg, "state": old.state_dict()}, tmp_path / "old.pt")
     assert not load(tmp_path / "old.pt")[0].cfg.history
+
+
+def test_with_perfect_memory_seen_by_is_exactly_who_remembers_each_card():
+    def check(g, *_):
+        for o in range(g.n):
+            for s, c in enumerate(g.hands[o]):
+                for q in range(g.n):
+                    seen = bool(g.seen[o][s] >> q & 1)
+                    assert seen == ((o, s) in g.mem[q]) if c >= 0 else not g.seen[o][s]
+
+    for seed in range(25):
+        _play_watching(seed, n=2 + seed % 5, check=check)
+
+
+def test_with_a_memory_cap_seen_by_keeps_what_memory_forgets():
+    forgot = 0
+    for seed in range(25):
+        g, rng = Game(RULES, 4, seed=seed, memory=2), random.Random(seed)
+        while not g.over:
+            g.step(rng.choice(g.legal_actions()))
+            for o in range(g.n):
+                for s, c in enumerate(g.hands[o]):
+                    for q in range(g.n):
+                        if (o, s) in g.mem[q] and c >= 0:
+                            assert g.seen[o][s] >> q & 1        # remembered implies seen
+                        elif c >= 0 and g.seen[o][s] >> q & 1:
+                            forgot += 1
+    assert forgot
+
+
+def test_the_view_gives_seen_by_in_relative_seats():
+    g = _play_watching(8, n=5, steps=150)
+    for p in range(5):
+        v = g.view(p, history=True)
+        for rs in range(5):
+            for s, flags in enumerate(v.slot_seen[rs]):
+                o = (p + rs) % 5
+                assert flags == tuple(bool(g.seen[o][s] >> ((p + r) % 5) & 1) for r in range(5))
+        # p's own flags on its own cards are what it has seen there: its memory
+        mine = {(0, s) for s, f in enumerate(v.slot_seen[0]) if f[0] and v.occupied[0][s]}
+        assert mine == {k for k in v.memory if k[0] == 0}

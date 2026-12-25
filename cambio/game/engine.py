@@ -101,13 +101,16 @@ class View:
     max_turns: int
     # public move history, by relative seat (3.11): each seat's last HIST_TURNS turns, newest
     # first (each a tuple over TURN_FEATURES); the turn each slot's card arrived and how
-    # (an index into SLOT_HOW); the turn of each seat's last slam and last missed slam (-1: none).
+    # (an index into SLOT_HOW); the turn of each seat's last slam and last missed slam (-1: none);
+    # which seats have looked at each card since it arrived there (per slot, a tuple of relative
+    # seats' flags).
     # Empty unless the view was asked for them (``Game.view(p, history=True)``).
     recent: tuple = ()
     slot_since: tuple = ()
     slot_how: tuple = ()
     last_slam: tuple = ()
     last_miss: tuple = ()
+    slot_seen: tuple = ()
 
 
 class Game:
@@ -157,6 +160,10 @@ class Game:
         self._turn = [0.0] * len(TURN_FEATURES)
         self.slot_since = [[0] * rules.max_hand for _ in range(n_players)]
         self.slot_how = [[0] * rules.max_hand for _ in range(n_players)]
+        # who has looked at each card since it arrived where it is: a bitmask of seats. Public
+        # (the table sees who lifts which card, never its value); it follows the card when cards
+        # move, as memory does, but unlike memory a cap never takes a bit away
+        self.seen = [[0] * rules.max_hand for _ in range(n_players)]
         self.last_slam = [-1] * n_players
         self.last_miss = [-1] * n_players
         self.scores: list[int] | None = None
@@ -324,7 +331,9 @@ class Game:
                 "slot_since": tuple(tuple(self.slot_since[o]) for o in order),
                 "slot_how": tuple(tuple(self.slot_how[o]) for o in order),
                 "last_slam": tuple(self.last_slam[o] for o in order),
-                "last_miss": tuple(self.last_miss[o] for o in order)}
+                "last_miss": tuple(self.last_miss[o] for o in order),
+                "slot_seen": tuple(tuple(tuple(bool(m >> q & 1) for q in order)
+                                         for m in self.seen[o]) for o in order)}
 
     def hand_value(self, p: int) -> int:
         return sum(self.rules.value(c) for c in self.hands[p] if c >= 0)
@@ -362,6 +371,7 @@ class Game:
         return self.deck.pop() if self.deck else -1
 
     def _learn(self, obs: int, owner: int, slot: int, card: int) -> None:
+        self.seen[owner][slot] |= 1 << obs
         m, cap = self.mem[obs], self.cap[obs]
         if (owner, slot) in m or cap is None or len(m) < cap:
             m[(owner, slot)] = card
@@ -377,11 +387,13 @@ class Game:
         key = (owner, slot)
         for m in self.mem:
             m.pop(key, None)
+        self.seen[owner][slot] = 0
 
     def _move(self, a: tuple[int, int], b: tuple[int, int]) -> None:
         """Swap the cards at a and b (b may be empty); known entries follow their cards."""
         (ao, as_), (bo, bs) = a, b
         self.hands[ao][as_], self.hands[bo][bs] = self.hands[bo][bs], self.hands[ao][as_]
+        self.seen[ao][as_], self.seen[bo][bs] = self.seen[bo][bs], self.seen[ao][as_]
         for m in self.mem:
             ca, cb = m.pop(a, None), m.pop(b, None)
             if ca is not None:

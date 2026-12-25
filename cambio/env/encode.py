@@ -29,12 +29,14 @@ SLOT_DIM = 7 + _CLS
 # public move history (ROADMAP 3.11), only for a net built with history: extra columns after
 # SLOT_DIM on every slot token. Per seat (on each of its tokens): its last HIST_TURNS turns,
 # newest first, and how recently it slammed and missed a slam; per slot: how long its card has
-# been there, in rounds (capped at H_AGE_ROUNDS) and how it got there.
+# been there, in rounds (capped at H_AGE_ROUNDS), how it got there, and which seats have looked
+# at it since (who knows this card, never what it is).
 H_TURNS = 0
 H_SLAM = HIST_TURNS * len(TURN_FEATURES)
 H_AGE = H_SLAM + 2
 H_HOW = H_AGE + 1
-HIST_DIM = H_HOW + len(SLOT_HOW)
+H_SEEN = H_HOW + len(SLOT_HOW)  # one flag per relative seat: has looked at this card here
+HIST_DIM = H_SEEN + A.MAX_SEATS
 H_AGE_ROUNDS = 5.0
 H_SLAM_ROUNDS = 3.0
 
@@ -141,6 +143,7 @@ def _history_into(v: View, h: np.ndarray) -> None:
             row[:H_AGE] = seat
             row[H_AGE] = min((v.turn - v.slot_since[rs][s]) / n / H_AGE_ROUNDS, 1.0)
             row[H_HOW + v.slot_how[rs][s]] = 1
+            row[H_SEEN: H_SEEN + n] = v.slot_seen[rs][s]
 
 
 def truth(g, p: int, values) -> tuple[np.ndarray, np.ndarray]:
