@@ -17,3 +17,4 @@ eval_every: 10
 eval_games: 120
 sample_games: 10        # self-play games saved for `cambio review`, evenly spaced
 sample_same_deal: false # true: every generation plays the same deal
+reward: margin          # win | rank | margin (ROADMAP 3.5); margin_temp 5
