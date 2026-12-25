@@ -69,7 +69,7 @@ choose one to forget, the new card included. The network has no hidden state of 
 RNN), so the cap really binds: what it knows is exactly what it chose to keep. Seeing the discard
 pile's contents below the top card is a separate switch (`discard_counts` in a training config).
 
-**Public move history** (ROADMAP 3.11) is another switch, on the network (`net.history`): each
+**Public move history** (ROADMAP 3.11) is another switch, on the network (`net.history`, on in `base.yml` since 2026-12-25): each
 seat's last three turns (drew from the deck or the discard, or called; kept the card or threw it,
 and the value thrown; which power it used, and whether a king swapped), how recently it slammed or
 missed a slam, and for every slot how long its card has been there and how it got there (dealt,

@@ -2,8 +2,9 @@
 
 Guidance for Claude Code (claude.ai/code) in this repository.
 
-cambio-bot trains neural agents to play the card game Cambio by self-play, at every table size
-from 2 to 6 and under different memory limits, then studies how they play. `ROADMAP.md` is the
+cambio-bot trains neural agents to play the card game Cambio by self-play, at 4-player tables for
+now (`actions.TABLE_SIZES`, the default for training and every eval command; the engine and the
+network handle 2 to 6) and under different memory limits, then studies how they play. `ROADMAP.md` is the
 ordered plan (one item per PR); `docs/rules.md` is the rules as implemented, with every
 assumption; `docs/experiments.md` logs each training run's config, commit and result;
 `docs/how-it-works.md` is the non-technical tour (keep it true when what a network sees, does
@@ -55,8 +56,9 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
   (`careful.py`: card counting, opponent tracking, learns its hand to slam; the strong
   yardstick), `NeuralAgent` (optionally records decisions for training).
 - `nn/model.py`: `CambioNet`, transformer over position tokens, pointer policy head, per-seat
-  win-share value head; optional belief heads (`belief`: each card's class, each seat's total,
-  auxiliary losses in `ppo.belief_loss`). **Feed-forward on purpose**: no RNN, so the engine's memory cap binds.
+  win-share value head; belief heads (`belief`: each card's class, each seat's total, auxiliary
+  losses in `ppo.belief_loss`). `belief` and `history` default off in `NetConfig` (old checkpoints
+  load) and are on in `base.yml`. **Feed-forward on purpose**: no RNN, so the engine's memory cap binds.
   Only card positions attend (`skip_empty`), packed to the longest row: about half the
   arithmetic; checkpoints saved before it load with `skip_empty=False` and play as trained.
 - `train/`: `config.py` (`TrainConfig` from `configs/train/*.yml`), `rollout.py` (worker
@@ -79,7 +81,7 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
   place a string becomes an agent.
 - `eval/curves.py`: `metrics.jsonl` -> learning-curve panels (`cambio plot`; matplotlib, `.[plot]`).
 - `eval/arena.py`: `evaluate(candidate, opponent, rules, sizes, ...)`; headline metric is the
-  relative win rate (win share x n, 1.0 = parity), mean over n = 2..6.
+  relative win rate (win share x n, 1.0 = parity), at `TABLE_SIZES` (4) by default.
 
 ## Rules for changes
 
@@ -88,7 +90,7 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
 - Engine changes keep `test_random_play_keeps_invariants` green (card conservation, exact
   memory, caps) and add a test for the rule touched.
 - Compare models only through `cambio eval` / the arena or `cambio ladder`, on shared seeds;
-  report every table size, not only the mean. Ladder ratings are comparable only under the
+  report every table size measured, not only the mean. Ladder ratings are comparable only under the
   same gauntlet: changing `configs/ladder.yml` gets a note in docs/experiments.md.
 - A training-relevant change (rules, encoding, net, PPO) gets an entry in docs/experiments.md
   with the config and the result.

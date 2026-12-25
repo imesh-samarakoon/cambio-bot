@@ -150,7 +150,7 @@ class KingRecorder(Agent):
         return out
 
 
-def collect(net: NeuralAgent, opponent: Agent, rules: Rules, sizes=(2, 4, 6),
+def collect(net: NeuralAgent, opponent: Agent, rules: Rules, sizes=A.TABLE_SIZES,
             games_per_size: int = 1500, seed: int = 10_000,
             policy: str | None = None) -> tuple[KingRecords, dict[int, float]]:
     """Play ``net`` in one seat (rotating) against a field of ``opponent``; every king decision

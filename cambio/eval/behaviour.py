@@ -88,7 +88,7 @@ class KeepWatcher(Agent):
         r.round.append(v.turn // v.n_players)
 
 
-def keep_check(agent: Agent, opponent: Agent, rules: Rules, sizes=(2, 4, 6),
+def keep_check(agent: Agent, opponent: Agent, rules: Rules, sizes=A.TABLE_SIZES,
                games_per_size: int = 1000, seed: int = 20_000) -> KeepRecords:
     w = KeepWatcher(agent, rules)
     for n in sizes:

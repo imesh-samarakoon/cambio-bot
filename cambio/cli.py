@@ -13,6 +13,8 @@ from cambio.agents.specs import make_agent
 from cambio.game import Game, Rules, cards, load_rules
 from cambio.game import actions as A
 
+SIZES = ",".join(map(str, A.TABLE_SIZES))  # default --sizes
+
 
 def _rules(args) -> Rules:
     overrides = {}
@@ -360,7 +362,7 @@ def main(argv=None):
     e.add_argument("candidate")
     e.add_argument("opponent")
     e.add_argument("--games", type=int, default=200, help="per table size")
-    e.add_argument("--sizes", default="2,3,4,5,6")
+    e.add_argument("--sizes", default=SIZES)
     e.add_argument("--memory", default=None)
     e.add_argument("--opp-memory", default=None)
     e.set_defaults(fn=cmd_eval)
@@ -369,13 +371,13 @@ def main(argv=None):
     kp.add_argument("agents", nargs="+")
     kp.add_argument("--opponent", default="careful")
     kp.add_argument("--games", type=int, default=1000, help="per table size")
-    kp.add_argument("--sizes", default="2,4,6")
+    kp.add_argument("--sizes", default=SIZES)
     kp.set_defaults(fn=cmd_keep)
     ki = sub.add_parser("kings", help="king-decision diagnostic: swap rate, probes, value head")
     ki.add_argument("checkpoint")
     ki.add_argument("--opponent", default="careful")
     ki.add_argument("--games", type=int, default=1500, help="per table size")
-    ki.add_argument("--sizes", default="2,4,6")
+    ki.add_argument("--sizes", default=SIZES)
     ki.add_argument("--policy", choices=["lower", "value"], default=None,
                     help="override the king's decision: swap only for a lower card, or by the "
                          "value head's comparison")
@@ -389,7 +391,7 @@ def main(argv=None):
     la.add_argument("--games", type=int, default=1000, help="per table size, per checkpoint")
     la.add_argument("--calibration-games", type=int, default=3000,
                     help="per table size, gauntlet only")
-    la.add_argument("--sizes", default="2,3,4,5,6")
+    la.add_argument("--sizes", default=SIZES)
     la.add_argument("--memory", default=None)
     la.add_argument("--out", help="JSON results (default: <run>/ladder.json for one run)")
     la.set_defaults(fn=cmd_ladder)
@@ -427,7 +429,7 @@ def main(argv=None):
     sa = sub.add_parser("sample", help="save a sample game from each checkpoint of a run")
     sa.add_argument("run", help="run directory, e.g. runs/base")
     sa.add_argument("--count", type=int, default=10, help="at most this many, evenly spaced")
-    sa.add_argument("--players", default="2,3,4,5,6", help="table sizes to draw from")
+    sa.add_argument("--players", default=SIZES, help="table sizes to draw from")
     sa.add_argument("--memory", default=None)
     sa.add_argument("--same-deal", action="store_true", help="every generation plays one deal")
     sa.add_argument("--seed", type=int, default=0)

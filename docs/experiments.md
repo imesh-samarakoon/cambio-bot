@@ -5,6 +5,20 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-25 · base.yml: belief heads and move history on, 4 players only (a decision, no run)
+
+- **The change:** `configs/train/base.yml` trains with `belief: true, history: true` at
+  `players: [4]`; `actions.TABLE_SIZES = (4,)` is the default for training and for `cambio eval`,
+  `ladder`, `keep`, `kings` and `sample`. The engine and the network still handle 2 to 6
+  players; older checkpoints load and can be measured at any size with `--sizes`.
+- **Why:** the user's call. On the 64x2 net neither option added strength (entry below), but both
+  do what they are for (better beliefs), and the bet is that a larger net trained longer has room
+  to act on them; one table size keeps what it must learn simple. 2-4 player training showed no
+  gain at 2-4, so this trades 2-6 coverage for simplicity, not for strength measured so far.
+- **Reference at 4 players** (2,000 games vs careful): the 2-6 margin base 1.23, history-n24
+  1.22 / 1.25, belief-n24 1.15 / 1.10, base-n24 1.14 / 1.22. Next: the scaling sweep (3.7)
+  on this base, whose 64x2 run is the new 4-player reference.
+
 ## 2026-12-25 · belief heads, public move history, the keep check (ROADMAP 3.10-3.12): the beliefs are learned, the history helps them a little, neither makes a stronger player
 
 - **Code:** `net.belief` (3.10): two auxiliary heads, each hidden card's class from its position

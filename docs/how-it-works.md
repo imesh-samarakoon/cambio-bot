@@ -15,8 +15,9 @@ when you are confident you are lowest".
 The player is a small **neural network**: a big table of numbers (about 80,000 of them) that
 turns "what I can see right now" into "how much I like each move". Practice nudges those numbers.
 
-One network plays every seat at tables of 2 to 6 players, with perfect memory or with a limit on
-how many cards it can remember.
+One network plays every seat at a table of 4 players (for now: the game and the network handle 2
+to 6, but practising one table size keeps what it must learn simple), with perfect memory or with
+a limit on how many cards it can remember.
 
 ## The game in thirty seconds
 
@@ -57,7 +58,13 @@ the table (up to 6 players x 8 slots), plus **one summary sheet**.
   king, red king), and its point value; or "unknown";
 - whether it belongs to the player who called Cambio (when the rules lock that hand);
 - marks for the move in progress: the card of mine I picked for a switch or a king, the opponent
-  card a king just showed me, a card I am deciding whether to forget.
+  card a king just showed me, a card I am deciding whether to forget;
+- **what the whole table has seen happen** (the public move history): each player's last three
+  turns (drew and kept, or drew and threw, the value thrown, which power they used, whether a
+  king swap happened), recent slams and missed slams, how long this card has been where it is
+  and how it got there, and **who has looked at it** since it arrived (who knows it, never what
+  it is). These are the cues a person reads to guess "that player kept the card they drew, it's
+  probably low" or "they've been shedding cards, they're about to call".
 
 **The summary sheet says:**
 
@@ -70,8 +77,18 @@ the table (up to 6 players x 8 slots), plus **one summary sheet**.
 - who has called Cambio, if anyone; whether it is my turn;
 - my memory limit, if I have one.
 
+*How does the network make use of the history?* Nothing tells it what any of it means. It is
+simply more information written on each card tile, so it flows through the same machinery as
+everything else: it is folded into the tile's numbers, and through attention any tile, or the
+summary sheet, can pick it up. Whether a cue gets used is decided by practice: if reading "that
+card was kept from a draw two turns ago" leads to better decisions (or to better guesses of what
+that card is, below), the numbers shift to read it, and if it never helps, it is ignored. Three
+things limit how much is absorbed: room (how many numbers per tile and how many layers), feedback
+(each cue is worth a little per game, in a game full of luck, so it takes many games to learn),
+and the window (only the last three turns are written down).
+
 **What it does not see:** any card it has not looked at, the order of the deck, or what other
-players know. It also has no running memory of its own between moves: everything it remembers is
+players know about a card's value (only that they have looked at it). It also has no running memory of its own between moves: everything it remembers is
 written on the tiles. That is on purpose: when we give a player a memory limit (say, only 5
 cards), the game makes it choose which card to forget, and the network truly cannot remember more.
 
@@ -105,7 +122,7 @@ flowchart TB
         S["Summary sheet<br/>kind of decision, held card,<br/>discard counts, who called, ..."]
         C1["Card tile: my slot 0<br/>a 3, I know it"]
         C2["Card tile: my slot 1<br/>unknown"]
-        C3["Card tile: left player's slot 2<br/>unknown"]
+        C3["Card tile: left player's slot 2<br/>unknown; they kept it from a draw<br/>2 turns ago; only they have seen it"]
         CN["... one tile for every<br/>card on the table"]
     end
     IN --> E["Each tile becomes 64 numbers,<br/>plus where it sits: whose card, which slot"]
@@ -116,6 +133,8 @@ flowchart TB
     OS --> M1["Scores for the plain moves<br/>draw, call Cambio, throw, pass, confirm"]
     OS --> W["Each player's chance of winning<br/>used while learning"]
     OC --> M2["A pick-me score on every card"]
+    OC --> G["Guesses, practice only:<br/>each hidden card (from its tile),<br/>each player's total (from the sheet)"]
+    OS --> G
     M1 --> P["Cross out the illegal moves,<br/>turn the scores into probabilities"]
     M2 --> P
     P --> A["The move"]
@@ -166,12 +185,19 @@ network judges, during practice, whether a move turned out better or worse than 
 ## How it learns
 
 - **Self-play.** Each round of practice, the network plays 768 games against copies of itself,
-  at table sizes 2 to 6. In a quarter of the games one seat plays against **older versions of
+  at 4-player tables. In a quarter of the games one seat plays against **older versions of
   itself** (a "league" of past snapshots), so it does not forget how to beat strategies it has
   moved past.
 - **The score.** At the end of a game each player earns a share of 1: the lower your hand
   compared with everyone else's, the more you get. Winning by a lot earns more than scraping a
   win (we tried plain win/lose too; this "margin" score made a stronger winner).
+- **Guessing practice (belief heads).** At every decision the network is also asked to guess
+  every hidden card and every player's total, and is then told the true answers. The guesses are
+  never used to pick moves, and they are not rules: they are extra feedback that pushes the
+  network to build the beliefs a strong player keeps in their head ("what is that player probably
+  holding?"), which it can then use however it likes. Unlike the one noisy result per game, every
+  hidden card gives a clear right-or-wrong answer every turn. A trained network guesses hidden
+  cards right about 15% of the time, up from about 8% (the most common card left).
 - **Learning from the result** (an algorithm called PPO). After the games, every decision is
   looked at: did things go better than the network expected at that moment? Moves that beat
   expectations become a little more likely, moves that disappointed a little less likely, and the
@@ -187,10 +213,10 @@ a king's swap) are learned slowly.
 
 - **Relative win rate.** Seat the player at a table full of one opponent type and count its wins.
   At a 4-player table a player as good as the others wins 1 game in 4; we multiply by the table
-  size so that **1.0 means "as good as the field"** at every table size. 1.2 means it wins 20%
-  more than its fair share. We always report every table size, not only the average.
-- **Against careful.** The main yardstick. The current best network scores about **1.20**
-  against a table of careful players.
+  size so that **1.0 means "as good as the field"** at any table size. 1.2 means it wins 20%
+  more than its fair share.
+- **Against careful.** The main yardstick. The current best network scores about **1.2**
+  against a table of careful players (1.23 at 4 players).
 - **The ladder.** A rating like chess Elo, against a fixed set of opponents (random, heuristic
   variants, careful, and frozen early networks), so models from different weeks can be compared.
 - **The ceiling.** Careful, shown every card in every hand, scores about **1.48** against careful.
@@ -206,49 +232,32 @@ a king's swap) are learned slowly.
 - `cambio exploit`: trains a new player whose only goal is to beat a given network, to see whether
   it has a weakness that can be found.
 
-## Tried and kept on the shelf
+## What we have tried
 
-These were built, trained twice and measured. None made the player stronger, so the main player
-does not use them; each can be switched back on for future experiments.
+- **The king's swap.** The network almost always took a king's swap, even for a higher card. The
+  two card tiles knew which card was lower, but the summary sheet that made the decision only
+  partly did. We let the two card tiles score the swap themselves: one training run learned the
+  decision well, another did not, and neither got stronger. So the information was there; what
+  was missing was feedback strong enough to learn from (the swap is rare and worth little per
+  game). This option is kept on the shelf.
+- **Guessing practice and the move history, on the small network.** Both work as intended: with
+  them the network guesses hidden cards much better than chance, and the history makes the
+  guesses a little better still (about 15.4% right instead of 14.8%). On the current small network
+  (64 numbers per tile, two layers) neither made it win more, and the history makes practice about
+  a third slower. They are part of the main player anyway, because the bet is that a bigger
+  network, practising for longer, has the room to turn those beliefs into better moves.
+- **Fewer table sizes.** Practising only at 2-4 players did not make the network better at those
+  tables than one practising at 2-6. We now practise and measure at 4 players only, to keep things
+  simple while we test bigger networks.
 
-- **What we learned from the king's swap.** The network almost always took a king's swap, even
-  for a higher card. The two card tiles knew which card was lower, but the summary sheet that
-  made the decision only partly did. We let the two card tiles score the swap themselves: one
-  training run learned the decision well, another did not, and neither got stronger. So the
-  information was there; what was missing was feedback strong enough to learn from (the swap
-  is rare and worth little per game).
-- **Belief heads.** During practice only, the network is also asked to guess every hidden card
-  and every player's total, and is told the true answers afterwards. This is not a rule: it is
-  extra feedback that pushes the network to build the beliefs a strong player keeps in their head
-  ("what is that player probably holding?"), which it can then use however it likes. It worked
-  as a guessing game: the network went from guessing hidden cards right about 8% of the time
-  (the most common card left) to about 15%. But it did not win more.
-- **Public move history.** Each card tile also gets what the whole table has seen happen: each
-  player's last three turns (drew and kept, or drew and threw, the value thrown, which power they
-  used, whether a king swap happened), recent slams and missed slams, how long each card has been
-  where it is and how it got there, and **who has looked at each card** since it arrived (who
-  knows it, never what it is). These are the cues a person reads to guess "that player kept the
-  card they drew, it's probably low" or "they've been shedding cards, they're about to call".
+The pattern across all of these: the network can already work out more than it acts on.
 
-  *How does the network make use of all that?* Nothing tells it what any of the history means.
-  The history is simply more information written on each card tile, so it flows through the same
-  machinery as everything else: it is folded into the tile's 64 numbers, and through attention
-  any tile, or the summary sheet, can pick it up. Whether a cue gets used is decided by practice:
-  if reading "that card was kept from a draw two turns ago" leads to better decisions (or, with
-  the belief heads, to better guesses of what that card is), the numbers shift to read it, and
-  if it never helps, it is ignored. Three things limit how much is absorbed: room (64 numbers per
-  tile and two layers have to carry a lot), feedback (each cue is worth a little per game, in a
-  game full of luck, so it takes many games to learn), and the window (only the last three turns
-  are written down).
+## Being tested now
 
-  What happened: with the history, the network's guesses of hidden cards got a little better
-  (about 15.4% right instead of 14.8%), so it does read the cues. It still did not win more, and
-  it made practice about a third slower.
-- **Playing only 2-4 players.** Training only at tables of 2-4 did not make the network better at
-  those tables than the main player, which trains at 2-6. The bigger tables cost nothing.
-
-The pattern across all of these: the network can already work out more than it acts on. The next
-experiment is a bigger network (more room per tile, more layers), trained for longer.
+**Bigger networks, trained for longer.** The same player (with guessing practice and the move
+history, at 4 players) at three sizes: today's (64 numbers per tile, 2 layers), 128 x 3 and 256
+x 4, the bigger ones given more practice, since a bigger network needs more games before it stops
+improving. If strength keeps rising with size, we scale up; if it flattens, size is not the limit.
 
 ## Behaviour checks
 

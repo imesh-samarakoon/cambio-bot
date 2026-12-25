@@ -1,10 +1,10 @@
 # Roadmap
 
-The goal: the strongest Cambio players we can train, at every table size from 2 to 6 and under
-different memory limits, and then an understanding of *how* they play. Ship one item per PR, in
+The goal: the strongest Cambio players we can train, at 4-player tables for now (2026-12-25: one
+table size keeps what the network must learn simple; 2-6 later) and under different memory limits, and then an understanding of *how* they play. Ship one item per PR, in
 order within a phase; record each experiment's config, commit and result in
 `docs/experiments.md`. Strength is always the **relative win rate** from `cambio eval`: win share
-x table size (1.0 = parity), averaged over n = 2..6.
+x table size (1.0 = parity), at 4 players (before 2026-12-25: averaged over n = 2..6).
 
 ## Phase 0: foundations (done)
 
@@ -88,11 +88,14 @@ the efficiency cores); train with the machine otherwise idle, or measure under t
    compute. `search:ckpt=…`: kings only, 8 worlds, 4 decisions ahead, value from the searcher's
    own view: +0.02 to +0.04 vs careful on four win-reward models for 2.4x the play time; +0.007
    on the margin base. Searching Cambio calls lowered strength; off by default (PR #20).
-7. **Scaling sweep.** *(Next: deferred until 3.10-3.12, now done.)* At 768 games per iteration and the margin reward: d_model x layers 64x2
-   (base), 128x3, 256x4, the larger nets given longer runs (750-1,000 iterations, since a bigger
-   net needs more data before it plateaus), a second seed where a gain is near the spread. If
-   strength keeps rising with size, scale up; if it flattens, capacity is not the limit. 128x3
-   alone matched batch 768's gain in 3.1 but the two were never stacked.
+7. **Scaling sweep.** *(Next.)* The base as of 2026-12-25 (margin reward, 768 games per iteration,
+   belief heads and move history on, 4 players; `configs/train/sweep/`): d_model x layers 64x2
+   (500 iterations; also the 4-player reference), 128x3 (750) and 256x4 (1,000), since a bigger
+   net needs more data before it plateaus (~0.5, 2 and 9 hours). Scored against careful (4,000
+   games), on the ladder and the keep check at 4 players, and on the belief accuracy; a second
+   seed where a gain is near the spread. If strength keeps rising with size, scale up; if it
+   flattens, capacity is not the limit. The bet (the user's, 2026-12-25): the beliefs and the
+   history pay off once the net has room to use them.
 8. [x] **King-decision diagnostic.** The network swaps at ~99-100% of king decisions, even for a
    higher card, though it has seen both cards since PR #7. Find where the information is lost:
    the swap rate by card difference; linear probes for "the looked-at card is lower" on the
@@ -126,7 +129,9 @@ the efficiency cores); train with the machine otherwise idle, or measure under t
     at the same card values. Run on the base, the belief net and the history net. `cambio keep`:
     every network lets a high card go more once its rank's copies are all played (+15-24 points;
     careful: none); about the same with or without belief or history. Training at 2-4 players
-    only did not help at 2-4, so the goal stays 2-6 (one PR for 3.10-3.12: shared code).
+    only did not help at 2-4 (one PR for 3.10-3.12: shared code). Then (2026-12-25, the user's
+    call): belief and history on in base.yml, to be used by the larger nets of 3.7, and
+    training and evaluation at 4 players only.
 
 ## Phase 4: variations of optimal play
 

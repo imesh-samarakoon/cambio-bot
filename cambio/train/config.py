@@ -7,6 +7,7 @@ from pathlib import Path
 
 import yaml
 
+from cambio.game.actions import TABLE_SIZES
 from cambio.nn.model import NetConfig
 
 
@@ -17,7 +18,7 @@ class TrainConfig:
     # the game
     rules: str = "standard"
     rules_overrides: dict = field(default_factory=dict)
-    players: list[int] = field(default_factory=lambda: [2, 3, 4, 5, 6])  # sampled per game
+    players: list[int] = field(default_factory=lambda: list(TABLE_SIZES))  # sampled per game
     # table-size curriculum (curriculum.py): 0 samples sizes uniformly; s in (0, 1] gives a share s
     # of games to sizes by how far each is behind the best one (in-training eval, smoothed by
     # curriculum_ema per evaluation), the rest uniformly
