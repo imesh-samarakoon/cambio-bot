@@ -72,7 +72,10 @@ the efficiency cores); train with the machine otherwise idle, or measure under t
    size is neglected; report the worst size, not only the mean. `size_curriculum` (off by
    default): no gain on two seeds; heads-up stays the worst size with up to 1.5x its share
    of games. Every evaluation reports its worst size (PR #16).
-3. **League.** Prioritized fictitious self-play (opponents sampled by how often they beat the learner) and exploiter agents trained only to beat the current main agent, to keep the main agent robust.
+3. [x] **League.** Prioritized fictitious self-play (opponents sampled by how often they beat the
+   learner) and exploiter agents trained only to beat the current main agent, to keep the main
+   agent robust. `pfsp` and `exploiter_frac` (off by default): neither was stronger on two seeds
+   (careful 1.11-1.13, ladder 1205-1208); robustness is measured in 3.4 (PR #17).
 4. **Exploitability proxy.** Train a fresh best-response agent against a frozen model; how much it wins is how exploitable the model is.
 5. **Reward variants.** Win share (now) vs score margin vs rank; check which makes the strongest *winner*.
 6. **Decision-time search.** Determinized rollouts or information-set MCTS using the value head, for the calls that matter most (Cambio calls, king swaps: the network still swaps 99% of the time even for a higher card, docs/experiments.md). Measure strength gained per unit of compute.
