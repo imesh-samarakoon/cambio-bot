@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from cambio.agents.base import Agent
 from cambio.env.runner import play
 from cambio.game import Game, Rules
+from cambio.game.actions import TABLE_SIZES
 
 
 @dataclass
@@ -75,7 +76,7 @@ def evaluate(
     candidate: Agent,
     opponent: Agent | Callable[[], Agent],
     rules: Rules,
-    sizes=(2, 3, 4, 5, 6),
+    sizes=TABLE_SIZES,
     games_per_size: int = 200,
     memory: int | None = None,
     opp_memory: int | None = None,

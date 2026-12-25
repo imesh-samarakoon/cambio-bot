@@ -1,0 +1,20 @@
+# ROADMAP 3.7 scaling sweep: the base (belief heads, move history, 4 players) at 128 x 3.
+name: sweep-net128x3
+rules: standard
+players: [4]             # 4 players only (2026-12-25)
+memory: [null]          # null = perfect recall; e.g. [5] caps every seat at 5 cards
+net: {d_model: 128, layers: 3, heads: 4, belief: true, history: true}  # belief heads, move history
+iterations: 750             # bigger nets need more data before they plateau
+games_per_iter: 768
+workers: 6
+lr: 0.0003
+epochs: 2
+minibatch: 4096
+entropy: 0.01
+snapshot_every: 10
+league_frac: 0.25
+eval_every: 10
+eval_games: 120
+sample_games: 10        # self-play games saved for `cambio review`, evenly spaced
+sample_same_deal: false # true: every generation plays the same deal
+reward: margin          # win | rank | margin (ROADMAP 3.5); margin_temp 5

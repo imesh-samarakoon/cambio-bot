@@ -1,10 +1,10 @@
 # Every seat remembers at most 5 cards and chooses what to forget.
 name: memory5
 rules: standard
-players: [2, 3, 4, 5, 6]
+players: [4]
 memory: [5]
 discard_counts: false   # no free card counting from the discard pile either
-net: {d_model: 64, layers: 2, heads: 4}
+net: {d_model: 64, layers: 2, heads: 4, belief: true, history: true}
 iterations: 500
 games_per_iter: 384
 workers: 6
