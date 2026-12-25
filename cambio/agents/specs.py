@@ -1,5 +1,6 @@
 """Agents by name: ``random`` | ``heuristic`` | ``careful`` | ``heuristic:call_threshold=4`` |
-``ckpt.pt`` | ``search:ckpt=x.pt[,worlds=8,depth=4,read=self,gate=0.05]`` (decision-time search).
+``ckpt.pt`` | ``search:ckpt=x.pt[,worlds=8,depth=4,read=self,gate=0.05]`` (decision-time search) |
+``cheat:base=careful[,call_lead=1]`` or ``cheat:base=x.pt`` (sees every card in every hand).
 
 One place turns a string into an agent, for the CLI, the ladder's gauntlet and anything else
 that names players. ``name:key=value,key=value`` passes keyword arguments to the agent's
@@ -30,7 +31,7 @@ def _parse(v: str):
 
 def parse_spec(spec: str) -> tuple[str, dict]:
     """``"heuristic:call_threshold=4"`` -> ``("heuristic", {"call_threshold": 4})``."""
-    if ":" not in spec or (spec.endswith(".pt") and not spec.startswith("search:")):
+    if ":" not in spec or (spec.endswith(".pt") and not spec.startswith(("search:", "cheat:"))):
         return spec, {}
     name, args = spec.split(":", 1)
     kwargs = {}
@@ -67,9 +68,18 @@ def make_agent(spec: str, rules: Rules, seed: int = 0) -> Agent:
             if str(kwargs.get(k, "")).lower() in ("none", "end"):
                 kwargs[k] = None
         return SearchAgent(make_agent(ckpt, rules, seed), seed=seed, name=spec, **kwargs)
+    if name == "cheat":   # cheat:base=careful[,careful's keyword arguments] | cheat:base=x.pt
+        from cambio.agents.cheat import CheatAgent
+
+        kwargs = dict(kwargs)
+        base = kwargs.pop("base", "careful")
+        inner = make_agent(base + (":" + ",".join(f"{k}={v}" for k, v in kwargs.items())
+                                   if kwargs else ""), rules, seed)
+        return CheatAgent(inner, name=spec)
     if not name.endswith(".pt"):
         raise ValueError(f"unknown agent {spec!r}: random | heuristic[:k=v,...] | "
-                         "careful[:k=v,...] | search:ckpt=x.pt[,...] | path/to.pt")
+                         "careful[:k=v,...] | search:ckpt=x.pt[,...] | cheat:base=...[,...] | "
+                         "path/to.pt")
     from cambio.agents.neural import NeuralAgent
     from cambio.nn.model import load
     from cambio.stamp import mismatches
