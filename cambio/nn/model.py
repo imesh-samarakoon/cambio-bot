@@ -29,6 +29,7 @@ from torch import nn
 
 from cambio.env.encode import GLOBAL_DIM, N_TOKENS, S_LOOK, S_OCC, S_PEND, S_SEL, SLOT_DIM
 from cambio.game import actions as A
+from cambio.game import cards
 
 
 @dataclass
@@ -39,6 +40,7 @@ class NetConfig:
     ff_mult: int = 2
     dropout: float = 0.0
     skip_empty: bool = True  # only card positions attend; False: every slot of a present seat
+    belief: bool = False  # belief heads (3.10): each card's class, each seat's total
 
 
 class CambioNet(nn.Module):
@@ -57,14 +59,20 @@ class CambioNet(nn.Module):
         self.norm = nn.LayerNorm(d)
         self.fixed_head = nn.Linear(d, A.SLOT_BASE)
         self.slot_head = nn.Linear(d, 1)
+        if cfg.belief:  # auxiliary: trained on the true cards, never read by the policy
+            self.card_head = nn.Linear(d, cards.N_CLASSES)
+            self.total_head = nn.Linear(d, A.MAX_SEATS)
         self.value_head = nn.Sequential(nn.Linear(d, d), nn.GELU(), nn.Linear(d, A.MAX_SEATS))
         seat_of_token = torch.arange(N_TOKENS) // A.MAX_SLOTS
         self.register_buffer("seat_of_token", seat_of_token, persistent=False)
         self.pack = True  # skip_empty: drop masked positions (False: mask them in place; tests)
 
-    def forward(self, slots, glob, mask, n_players, return_hidden: bool = False):
+    def forward(self, slots, glob, mask, n_players, return_hidden: bool = False,
+                return_belief: bool = False):
         """-> (masked policy logits [B, N_ACTIONS], value logits [B, MAX_SEATS] masked).
-        ``return_hidden`` adds the trunk's output [B, 1 + N_TOKENS, d] (zeros where skipped)."""
+        ``return_hidden`` adds the trunk's output [B, 1 + N_TOKENS, d] (zeros where skipped);
+        ``return_belief`` (a belief net) adds (card class logits [B, N_TOKENS, N_CLASSES],
+        predicted totals / 10 [B, MAX_SEATS])."""
         b = slots.shape[0]
         pos = (self.seat_emb + self.slot_emb).reshape(1, N_TOKENS, -1)
         tokens = self.slot_in(slots) + pos
@@ -92,14 +100,22 @@ class CambioNet(nn.Module):
         seats = torch.arange(A.MAX_SEATS, device=x.device).unsqueeze(0)
         seat_absent = seats >= n_players.unsqueeze(1)
         value_logits = self.value_head(g).masked_fill(seat_absent, -1e9)
+        extra = []
+        if return_belief:
+            card = self.card_head(h[:, 1:])
+            if order is not None:
+                card = torch.zeros(b, N_TOKENS, card.shape[-1], dtype=h.dtype,
+                                   device=h.device).scatter(
+                    1, order.unsqueeze(-1).expand_as(card), card)
+            extra.append((card, self.total_head(g)))
         if return_hidden:
             if order is not None:
                 full = torch.zeros(b, N_TOKENS, h.shape[-1], dtype=h.dtype, device=h.device)
                 kept = h[:, 1:].masked_fill(skip.unsqueeze(-1), 0)
                 full = full.scatter(1, order.unsqueeze(-1).expand_as(kept), kept)
                 h = torch.cat([h[:, :1], full], dim=1)
-            return logits, value_logits, h
-        return logits, value_logits
+            return (logits, value_logits, h, *extra)
+        return (logits, value_logits, *extra)
 
     def config_dict(self) -> dict:
         return asdict(self.cfg)
@@ -119,7 +135,7 @@ def load(path, map_location="cpu") -> tuple[CambioNet, dict]:
                          f"has {observation()}: retrain, or check out commit "
                          f"{ckpt['stamp']['commit']}")
     # saved before skip_empty existed: every slot of a present seat attended
-    model = CambioNet(NetConfig(**{"skip_empty": False, **ckpt["config"]}))
+    model = CambioNet(NetConfig(**{"skip_empty": False, "belief": False, **ckpt["config"]}))
     try:
         model.load_state_dict(ckpt["state"])
     except RuntimeError as e:  # unstamped checkpoints from before the layout changed

@@ -88,7 +88,7 @@ the efficiency cores); train with the machine otherwise idle, or measure under t
    compute. `search:ckpt=…`: kings only, 8 worlds, 4 decisions ahead, value from the searcher's
    own view: +0.02 to +0.04 vs careful on four win-reward models for 2.4x the play time; +0.007
    on the margin base. Searching Cambio calls lowered strength; off by default (PR #20).
-7. **Scaling sweep.** At 768 games per iteration and the margin reward: d_model x layers 64x2
+7. *(deferred, 2026-12-25: after 3.10-3.12)* **Scaling sweep.** At 768 games per iteration and the margin reward: d_model x layers 64x2
    (base), 128x3, 256x4, the larger nets given longer runs (750-1,000 iterations, since a bigger
    net needs more data before it plateaus), a second seed where a gain is near the spread. If
    strength keeps rising with size, scale up; if it flattens, capacity is not the limit. 128x3
@@ -101,6 +101,19 @@ the efficiency cores); train with the machine otherwise idle, or measure under t
 9. **A rough ceiling.** A cheating player that sees every card (and a careful player given the same
    sight): how far above careful perfect information goes. That bounds the headroom left to
    a fair player in a game this lucky.
+10. **Belief heads.** Auxiliary targets from the true game: each hidden card's class (from its
+    position token) and each seat's hand total (from the global token). Not rules: a dense,
+    low-noise signal that makes the trunk build the beliefs a strong player needs (what is
+    each opponent likely holding), which the policy can then use. Judged on the ladder and
+    the careful field, two seeds, and on how well the beliefs themselves are predicted.
+11. **Public move history.** What each seat did on its last few turns (drew from the deck or
+    took the discard, kept the card or threw it, used a power, slammed, called), and how long
+    each slot has held its card: the cues a human reads to guess who is about to call. Public
+    information, so a memory cap does not apply to it (noted in docs/rules.md). An optional
+    input (`net.history`): checkpoints without it keep loading.
+12. **Behaviour checks.** Does the network keep a card it could slam later? P(keep a known own
+    card of rank r, when a replacement is on offer) by how many copies of r are still unseen,
+    at the same card values. Run on the base, the belief net and the history net.
 
 ## Phase 4: variations of optimal play
 

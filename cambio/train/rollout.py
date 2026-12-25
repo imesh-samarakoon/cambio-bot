@@ -36,7 +36,7 @@ def collect(task: dict) -> dict:
     net.load_state_dict(task["weights"])
     net.eval()
     learner = NeuralAgent(net, rules.values, record=True, discard_counts=cfg["discard_counts"],
-                          seed=task["seed"])
+                          seed=task["seed"], targets=net.cfg.belief)
     opp = None
     if isinstance(task.get("opponent"), str):   # a fixed opponent by spec: careful, x.pt, ...
         opp = make_agent(task["opponent"], rules, seed=task["seed"] + 1)

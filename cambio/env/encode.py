@@ -107,6 +107,22 @@ def encode_into(
     mask[list(v.legal)] = True
 
 
+def truth(g, p: int, values) -> tuple[np.ndarray, np.ndarray]:
+    """Training targets for the belief heads, from the true game (never an input): the class of
+    the card at every position (-1: none), laid out as the slot tokens are, and every seat's
+    hand total, by relative seat (0 where absent)."""
+    classes = np.full(N_TOKENS, -1, dtype=np.int64)
+    totals = np.zeros(A.MAX_SEATS, dtype=np.float32)
+    for rs in range(g.n):
+        hand = g.hands[(p + rs) % g.n]
+        for s, c in enumerate(hand):
+            if c >= 0:
+                k = cards.card_class(c)
+                classes[rs * A.MAX_SLOTS + s] = k
+                totals[rs] += values[k]
+    return classes, totals
+
+
 def encode_batch(views: list[View], values, discard_counts: bool = True):
     b = len(views)
     slots = np.zeros((b, N_TOKENS, SLOT_DIM), dtype=np.float32)

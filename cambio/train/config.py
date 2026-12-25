@@ -43,6 +43,10 @@ class TrainConfig:
     lr_final: float | None = None
     entropy_final: float | None = None
     value_coef: float = 0.5
+    # belief heads (net.belief, ROADMAP 3.10): the loss weight of predicting every hidden card's
+    # class (cross-entropy, cards the player does not know) and every seat's total (squared error
+    # on total / 10)
+    belief_coef: float = 0.5
     # what a game pays each seat (rollout.outcome), as shares of 1: win (win share), rank
     # (Borda: seats beaten, ties half), margin (softmax of -score / margin_temp)
     reward: str = "win"

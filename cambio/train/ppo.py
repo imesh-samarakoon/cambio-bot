@@ -23,9 +23,11 @@ import torch
 
 from cambio.agents.neural import NeuralAgent
 from cambio.agents.specs import make_agent
+from cambio.env.encode import S_CLS
 from cambio.eval.arena import EvalResult, SizeResult, evaluate
 from cambio.eval.samples import sample_game, save_game
-from cambio.game import load_rules
+from cambio.game import actions as A
+from cambio.game import cards, load_rules
 from cambio.nn.model import CambioNet, NetConfig, load, save
 from cambio.stamp import stamp
 from cambio.train.config import TrainConfig
@@ -82,6 +84,26 @@ def _logp(model, t: dict, idx) -> torch.Tensor:
     return torch.log_softmax(logits, -1).gather(1, t["action"][idx].unsqueeze(1)).squeeze(1)
 
 
+def belief_loss(pred, t: dict, idx):
+    """The belief heads' loss (ROADMAP 3.10): cross-entropy of each card's class at the
+    positions whose card the player does not know (known ones are in its input already), with
+    the accuracy there, and the squared error of every present seat's total / 10."""
+    card_logits, totals = pred
+    target = t["cards"][idx]                                         # [B, N] (-1: none)
+    unknown = t["slots"][idx][..., S_CLS + cards.N_CLASSES] > 0      # the "unknown" class flag
+    sel = (target >= 0) & unknown
+    if sel.any():
+        lg = card_logits[sel]
+        card_loss = torch.nn.functional.cross_entropy(lg, target[sel])
+        card_acc = (lg.argmax(-1) == target[sel]).float().mean()
+    else:
+        card_loss = card_acc = card_logits.sum() * 0
+    present = (torch.arange(A.MAX_SEATS, device=totals.device).unsqueeze(0)
+               < t["n"][idx].unsqueeze(1))
+    total_loss = ((totals - t["totals"][idx] / 10) ** 2)[present].mean()
+    return card_loss, card_acc, total_loss
+
+
 def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device, lap=_nolap) -> dict:
     """Clipped PPO over ``batch``. ``lap(section)`` is called as each section of a minibatch ends
     (``cambio profile`` times them; training passes nothing).
@@ -90,12 +112,16 @@ def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device, lap=_nolap) ->
     the weights at the start of this update (the proximal policy), not from the weights that
     played the games (the behaviour policy): with overlap those are one update older. The
     advantage is reweighted by pi_prox / pi_behav, truncated at ``cfg.max_is_weight``."""
+    belief = getattr(model.cfg, "belief", False) and cfg.belief_coef > 0
     t = {k: torch.as_tensor(batch[k]).to(device) for k in
-         ("slots", "glob", "mask", "n", "action", "logp", "adv", "shares")}
+         ("slots", "glob", "mask", "n", "action", "logp", "adv", "shares")
+         + (("cards", "totals") if belief else ())}
     adv = t["adv"]
     t["adv"] = (adv - adv.mean()) / (adv.std() + 1e-8)
     m = len(adv)
     stats = {"pi_loss": 0.0, "v_loss": 0.0, "entropy": 0.0, "kl": 0.0, "clipfrac": 0.0}
+    if belief:
+        stats.update(card_loss=0.0, card_acc=0.0, total_loss=0.0)
     lap("to device")
     if cfg.decoupled:
         with torch.no_grad():
@@ -111,7 +137,9 @@ def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device, lap=_nolap) ->
         perm = torch.randperm(m, device=device)
         for start in range(0, m, cfg.minibatch):
             idx = perm[start : start + cfg.minibatch]
-            logits, vlogits = model(t["slots"][idx], t["glob"][idx], t["mask"][idx], t["n"][idx])
+            out = model(t["slots"][idx], t["glob"][idx], t["mask"][idx], t["n"][idx],
+                        return_belief=belief)
+            logits, vlogits = out[0], out[1]
             logp_all = torch.log_softmax(logits, -1)
             logp = logp_all.gather(1, t["action"][idx].unsqueeze(1)).squeeze(1)
             ratio = torch.exp(logp - t["logp"][idx])
@@ -123,6 +151,9 @@ def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device, lap=_nolap) ->
                 -1
             ).mean()
             loss = pi_loss + cfg.value_coef * v_loss - cfg.entropy * entropy
+            if belief:
+                card_loss, card_acc, total_loss = belief_loss(out[2], t, idx)
+                loss = loss + cfg.belief_coef * (card_loss + total_loss)
             lap("forward + loss")
             opt.zero_grad(set_to_none=True)
             loss.backward()
@@ -136,6 +167,10 @@ def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device, lap=_nolap) ->
                 stats["entropy"] += entropy.item()
                 stats["kl"] += (t["logp"][idx] - logp).mean().item()
                 stats["clipfrac"] += ((ratio - 1).abs() > cfg.clip).float().mean().item()
+                if belief:
+                    stats["card_loss"] += card_loss.item()
+                    stats["card_acc"] += card_acc.item()
+                    stats["total_loss"] += total_loss.item()
             lap("stats (.item)")
             steps += 1
     model.eval()
@@ -324,6 +359,8 @@ def _line(rec: dict) -> str:
     s = (f"it {rec['iter']:4d}  dec {rec['decisions']:6d}  {rec['decisions_per_s']:6d}/s  "
          f"len {rec['decisions_per_game']:5.1f}  pi {rec['pi_loss']:+.3f}  v {rec['v_loss']:.3f}  "
          f"ent {rec['entropy']:.3f}  kl {rec['kl']:+.4f}")
+    if "card_acc" in rec:
+        s += f"  belief acc {rec['card_acc']:.3f} tot {rec['total_loss']:.4f}"
     for k, v in rec.items():
         if k.startswith("vs_") and k.endswith("_rel_mean"):
             s += f"  | {k[3:-9]} rel {v:.3f}"

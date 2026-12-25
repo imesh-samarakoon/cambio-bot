@@ -11,7 +11,7 @@ import numpy as np
 import torch
 
 from cambio.agents.base import Agent
-from cambio.env.encode import encode_batch
+from cambio.env.encode import encode_batch, truth
 from cambio.game.engine import View
 from cambio.nn.model import CambioNet
 
@@ -20,7 +20,7 @@ class NeuralAgent(Agent):
     def __init__(
         self, model: CambioNet, values, greedy: bool = False, record: bool = False,
         discard_counts: bool = True, name: str = "neural", seed: int | None = None,
-        annotate: bool = False,
+        annotate: bool = False, targets: bool = False,
     ):
         self.model = model
         self.values = values
@@ -31,6 +31,11 @@ class NeuralAgent(Agent):
         self.buffer: list[dict] | None = [] if record else None
         self.annotate = annotate
         self.last_info: list[dict] = []
+        self.targets = targets  # record the belief heads' targets too (needs the games: bind)
+        self.games = None
+
+    def bind(self, games) -> None:
+        self.games = games
 
     @torch.no_grad()
     def act_batch(self, views: list[View], ctx) -> list[int]:
@@ -56,9 +61,16 @@ class NeuralAgent(Agent):
         if self.buffer is not None:
             logp = torch.log_softmax(logits, -1).gather(1, acts.unsqueeze(1)).squeeze(1)
             value = torch.softmax(vlogits, -1)[:, 0]
-            self.buffer.append({
+            rec = {
                 "slots": slots, "glob": glob, "mask": mask, "n": n,
                 "action": acts.numpy(), "logp": logp.numpy(), "value": value.numpy(),
                 "ctx": np.asarray(ctx, dtype=np.int64),
-            })
+            }
+            if self.targets:
+                if self.games is None:
+                    raise RuntimeError("belief targets need the games: play through the runner")
+                t = [truth(self.games[gi], seat, self.values) for gi, seat in ctx]
+                rec["cards"] = np.stack([c for c, _ in t])
+                rec["totals"] = np.stack([x for _, x in t])
+            self.buffer.append(rec)
         return acts.tolist()
