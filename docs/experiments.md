@@ -5,6 +5,37 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-25 · table-size curriculum (ROADMAP 3.2): no gain; off by default, worst size reported
+
+- **Commit:** `abce034` (the Phase 3 stack; stamped). **What changed:** `size_curriculum: s`
+  samples table sizes with weights (1-s)/5 + s x gap/total gap, where a size's gap is how far its
+  smoothed log relative win rate (in-training evaluation vs careful, EMA 0.3) is behind the best
+  size's. `0` (the default) samples uniformly, as before. Every evaluation now reports its worst
+  size (`rel_worst`, and a line in `cambio eval`). **Configs:** `configs/train/phase3/curriculum(-s1).yml`
+  (base at 384 games, `size_curriculum: 0.5`, seeds 0 and 1).
+- **Strength, same seeds, 2,000 games per size** (relative win rate vs a careful field; ladder
+  `runs/phase3-ladder.txt`, ± 5):
+
+  | run | n=2 | n=3 | n=4 | n=5 | n=6 | mean | worst | ladder | ladder n=2 |
+  |---|---|---|---|---|---|---|---|---|---|
+  | base | 1.03 | 1.09 | 1.14 | 1.19 | 1.20 | 1.13 | 1.03 | 1197 | 1126 |
+  | base, seed 1 | 1.01 | 1.10 | 1.10 | 1.07 | 1.09 | 1.07 | 1.01 | 1190 | 1119 |
+  | curriculum | 1.05 | 1.11 | 1.15 | 1.17 | 1.12 | 1.12 | 1.05 | 1207 | 1135 |
+  | curriculum, seed 1 | 0.98 | 1.11 | 1.16 | 1.13 | 1.15 | 1.11 | 0.98 | 1210 | 1116 |
+
+- **Reading:**
+  - The worst size is heads-up in every run, and the curriculum did not lift it (1.05 and 0.98
+    vs 1.03 and 1.01; ladder 1135 and 1116 vs 1126 and 1119). The means are within the spread.
+  - The ladder means are ~13 above the two base seeds, but every Phase 3 variant, the rank
+    reward included, sits at 1205-1210, as did the 3.1 changes that did nothing (lr 1205, gae
+    1204). The two base seeds look like the low end of that spread, not the variants like a gain.
+  - Why it does not help: relative win rates are not comparable across sizes. Heads-up is always
+    the lowest, so "behind the best size" always points at n=2 and 3. The weights drifted
+    there (at iteration 500: 0.30, 0.31, 0.17, 0.11, 0.10), yet heads-up did not improve with
+    up to 1.5 times its uniform share of games. What holds heads-up back is not how many games it gets.
+- **Decision:** the curriculum stays in the code, off (`size_curriculum: 0.0`). The worst size is
+  now in every evaluation and in the training log line.
+
 ## 2026-12-25 · PPO tuning (ROADMAP 3.1): 768 games per iteration becomes the default
 
 - **Commit:** `d5161d0` (every run stamped: `cambio info runs/<name>`). **Configs:**
