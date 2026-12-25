@@ -82,7 +82,7 @@ the efficiency cores); train with the machine otherwise idle, or measure under t
    network is measurably exploitable (0.99-1.04); against careful it gains 1.13 to 1.17 (PR #18).
 5. [x] **Reward variants.** Win share (now) vs score margin vs rank; check which makes the strongest
    *winner*. Margin (softmax of -score / 5): ladder 1238 and 1233 vs 1219 and 1219 at 768 games, and
-   the best against the heuristic (2.45); rank no better than win. base.yml uses margin (PR #PRNUM).
+   the best against the heuristic (2.45); rank no better than win. base.yml uses margin (PR #19).
 6. **Decision-time search.** Determinized rollouts or information-set MCTS using the value head, for the calls that matter most (Cambio calls, king swaps: the network still swaps 99% of the time even for a higher card, docs/experiments.md). Measure strength gained per unit of compute.
 
 ## Phase 4: variations of optimal play
