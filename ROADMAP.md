@@ -79,7 +79,7 @@ the efficiency cores); train with the machine otherwise idle, or measure under t
 4. [x] **Exploitability proxy.** Train a fresh best-response agent against a frozen model; how much it
    wins is how exploitable the model is. `cambio exploit`; the best response starts from the
    target's weights, since a fresh one stays below parity (0.80 vs careful). At 500 iterations no
-   network is measurably exploitable (0.99-1.04); against careful it gains 1.13 to 1.17 (PR #PRNUM).
+   network is measurably exploitable (0.99-1.04); against careful it gains 1.13 to 1.17 (PR #18).
 5. **Reward variants.** Win share (now) vs score margin vs rank; check which makes the strongest *winner*.
 6. **Decision-time search.** Determinized rollouts or information-set MCTS using the value head, for the calls that matter most (Cambio calls, king swaps: the network still swaps 99% of the time even for a higher card, docs/experiments.md). Measure strength gained per unit of compute.
 
