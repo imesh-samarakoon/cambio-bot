@@ -4,7 +4,8 @@ Using deep learning to build superhuman Cambio players, then learning from them.
 
 Agents learn Cambio by playing each other (PPO self-play against a league of their own past
 versions), at every table size from 2 to 6 players, with perfect or capped memory. The rules,
-every assumption included, are in [docs/rules.md](docs/rules.md); the plan is in
+every assumption included, are in [docs/rules.md](docs/rules.md); a plain-words tour of what the
+players see, do and learn is [docs/how-it-works.md](docs/how-it-works.md); the plan is in
 [ROADMAP.md](ROADMAP.md); training results go in [docs/experiments.md](docs/experiments.md).
 
 ## Quick start
