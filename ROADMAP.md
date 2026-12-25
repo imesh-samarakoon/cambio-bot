@@ -95,7 +95,8 @@ the efficiency cores); train with the machine otherwise idle, or measure under t
    games), on the ladder and the keep check at 4 players, and on the belief accuracy; a second
    seed where a gain is near the spread. If strength keeps rising with size, scale up; if it
    flattens, capacity is not the limit. The bet (the user's, 2026-12-25): the beliefs and the
-   history pay off once the net has room to use them.
+   history pay off once the net has room to use them. `make sweep` runs it all (resumable;
+   `make sweep-status`, `make sweep-stop`).
 8. [x] **King-decision diagnostic.** The network swaps at ~99-100% of king decisions, even for a
    higher card, though it has seen both cards since PR #7. Find where the information is lost:
    the swap rate by card difference; linear probes for "the looked-at card is lower" on the
