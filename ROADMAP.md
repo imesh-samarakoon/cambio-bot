@@ -83,7 +83,11 @@ the efficiency cores); train with the machine otherwise idle, or measure under t
 5. [x] **Reward variants.** Win share (now) vs score margin vs rank; check which makes the strongest
    *winner*. Margin (softmax of -score / 5): ladder 1238 and 1233 vs 1219 and 1219 at 768 games, and
    the best against the heuristic (2.45); rank no better than win. base.yml uses margin (PR #19).
-6. **Decision-time search.** Determinized rollouts or information-set MCTS using the value head, for the calls that matter most (Cambio calls, king swaps: the network still swaps 99% of the time even for a higher card, docs/experiments.md). Measure strength gained per unit of compute.
+6. [x] **Decision-time search.** Determinized rollouts or information-set MCTS using the value head, for
+   the calls that matter most (Cambio calls, king swaps). Measure strength gained per unit of
+   compute. `search:ckpt=…`: kings only, 8 worlds, 4 decisions ahead, value from the searcher's
+   own view: +0.02 to +0.04 vs careful on four win-reward models for 2.4x the play time; +0.007
+   on the margin base. Searching Cambio calls lowered strength; off by default (PR #PRNUM).
 
 ## Phase 4: variations of optimal play
 

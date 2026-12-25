@@ -17,6 +17,8 @@ make check                                        # lint + tests
 .venv/bin/cambio train --config configs/train/base.yml --name my-run
 .venv/bin/cambio eval runs/my-run/latest.pt heuristic --games 400
 .venv/bin/cambio ladder runs/my-run                # every checkpoint rated against a fixed gauntlet
+.venv/bin/cambio eval search:ckpt=runs/my-run/latest.pt careful  # with decision-time search at king swaps
+.venv/bin/cambio exploit runs/my-run/latest.pt     # exploitability: a best response trained against it
 .venv/bin/cambio review runs/my-run                # watch how its play evolved, turn by turn
 .venv/bin/cambio plot runs/my-run                  # learning curves (runs/my-run/curves.png)
 .venv/bin/cambio info runs/my-run/latest.pt        # the commit, rules and config that made it
@@ -36,7 +38,7 @@ this, `cambio sample runs/<name>` makes the games from its checkpoints.
 ```
 cambio/game/    the rules (rules.py + presets/) and the one engine that plays them
 cambio/env/     View -> tensors (encode.py); many games at once (runner.py)
-cambio/agents/  random, heuristic, careful (a strong hand-written player), neural
+cambio/agents/  random, heuristic, careful (a strong hand-written player), neural, search
 cambio/nn/      the network: a transformer over card positions
 cambio/train/   PPO self-play: rollout workers, league, checkpoints, metrics
 cambio/eval/    the arena (win rate by table size); sample games, the terminal reviewer, curves

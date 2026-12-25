@@ -5,6 +5,71 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-25 · decision-time search (ROADMAP 3.6): +0.02-0.04 vs careful at king swaps, 2.4x the play time
+
+- **Code:** this PR (evaluated from frozen worktrees of the same code). **What changed:** `cambio/agents/search.py`, `SearchAgent` (spec
+  `search:ckpt=x.pt[,worlds=8,depth=4,read=self,gate=…]`), plays as its network does except at
+  the decisions it searches. There it scores each option on `worlds` determinizations (what the
+  searcher knows is kept, every other card redealt, shared across options), plays `depth`
+  decisions on with the network for every seat, and reads its share from the value head (or
+  the result, if the game ended). The runner hands it the games (`bind`). Inference only, no
+  training change.
+- **Measured** against a careful field, 2,000 games per size on the shared deals; time is the
+  whole evaluation (10,000 games, one process, while training ran beside it). Base
+  (`base-overlap-dc`) unless noted:
+
+  | search | decisions searched | value read from | mean | time |
+  |---|---|---|---|---|
+  | none (the network) | | | 1.131 | 20 s |
+  | kings + calls (gate 0.05), 8 worlds, depth 0 | 4,952 | next actor | 1.113 | 65 s |
+  | kings + calls, 8 worlds, to the end | 4,681 | result | 1.144 | 214 s |
+  | kings + calls, 32 worlds, to the end | 4,586 | result | 1.146 | 572 s |
+  | kings, 8 worlds, to the end | 1,721 | result | 1.161 | 128 s |
+  | kings, 32 worlds, to the end | 1,681 | result | 1.155 | 336 s |
+  | kings, 8 worlds, depth 4 | 1,688 | next actor | 1.131 | 49 s |
+  | kings, 1 world, depth 0 | 1,693 | **searcher** | 1.142 | 32 s |
+  | kings + calls, 1 world, depth 0 | 5,107 | searcher | 1.122 | 35 s |
+  | kings, 8 worlds, depth 2 | 1,695 | searcher | 1.142 | 45 s |
+  | **kings, 8 worlds, depth 4** | 1,693 | searcher | **1.170** | 50 s |
+  | kings, 8 worlds, depth 8 | 1,703 | searcher | 1.152 | 58 s |
+  | kings, 32 worlds, depth 4 | 1,685 | searcher | 1.151 | 100 s |
+
+  The default (kings, 8 worlds, depth 4, value read from the searcher's view) on other models:
+
+  | model | the network | with search | gain |
+  |---|---|---|---|
+  | base | 1.131 | 1.170 | +0.039 |
+  | base, seed 1 | 1.074 | 1.093 | +0.020 |
+  | batch 768 (3.1) | 1.162 | 1.187 | +0.025 |
+  | base-768 (3.5) | 1.143 | 1.168 | +0.024 |
+  | margin-768 (3.5, the new base) | 1.203 | 1.210 | +0.007 |
+- **Reading:**
+  - **The calls**: searching them cost what the king search gained, every time
+    (1.142 -> 1.122 with the same king search). The network's own timing of Cambio calls is better
+    than an 8-world estimate of it: a call ends the game, and the estimate of who is lowest is
+    noisiest exactly there. Off by default (`gate` opts in).
+  - **Whose view the value head reads** matters. Read from the seat about to act, which does not
+    know the searcher's cards, depth 4 gained nothing (1.131). Read from the searcher's own view,
+    it gained 0.04. Playing to the end avoids the question, but the playout noise swamps a
+    two-point card difference.
+  - **King swaps:** the network swaps 100% of the time. With the default search it swaps 77%
+    when the card it saw is lower, 60% when equal and 42% when higher (vs careful at n = 2, 4, 6,
+    1,500 games per size). That is better than the network, though still far from clean: an
+    obviously bad swap still happens 42% of the time.
+  - **Gain per compute:** +0.02 to +0.04 against careful on four win-reward models, for about
+    2.4x the play time, and only about one decision in six games is searched. More
+    worlds or deeper playouts did not add more. Search is not in the ladder (it rates checkpoints
+    only), so the gain is measured against the careful field alone.
+  - On the margin model (now the base) the gain is +0.007, within noise. Its value head predicts
+    margin shares, so the search is ranking swaps by expected margin, which is not quite what
+    decides a win. Whether that, or a better swap policy learned under the margin reward, is the
+    reason is not separated here.
+- **Decision:** `SearchAgent` defaults to kings only, 8 worlds, depth 4, `read=self`. Training is
+  unchanged. Search is an option at play time, not part of the default agent: on the new base its
+  gain is within noise. Next, if search is worth more: distill its king decisions back into the network (the
+  network has the information since PR #7 but has not learned to use it), or use the value head
+  for the swap directly.
+
 ## 2026-12-25 · reward variants (ROADMAP 3.5): the score-margin reward makes the stronger winner; base.yml uses it
 
 - **Commit:** `9d209bb` (stamped). **What changed:** `reward:` picks what each seat earns at the
