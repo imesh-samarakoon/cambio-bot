@@ -5,6 +5,57 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-25 · king-decision diagnostic (ROADMAP 3.8): the information reaches the cards, the signal to use it is weak; the king pointer is not kept
+
+- **Code:** `cambio/eval/kings.py`, `cambio kings ckpt [--policy lower|value]`: plays the network
+  in one seat against a careful field (n = 2, 4, 6) and at every king's swap records the two
+  cards, the policy's P(swap), the value head's estimate after each option (read from the
+  decider's view, so nothing is redealt), the global token after the input embedding and each
+  layer, and the two card tokens' final states. Linear probes (5-fold) for "the looked-at card is
+  lower" and for the difference. **The change tried:** `net.king_pointer`, the swap's logit also
+  read from those two card tokens (CONFIRM += a(own token) + b(looked-at token)), as the network
+  already scores "which card". **Configs:** `configs/train/phase3/king-pointer(-s1).yml` (base:
+  margin, 768 games, seeds 0 and 1).
+- **Where the information is** (1,500 games per size; P(swap) by the looked-at card vs its own):
+
+  | model | lower | equal | higher | policy right | value head right | global token, layer 2 | card tokens |
+  |---|---|---|---|---|---|---|---|
+  | base-overlap-dc (win reward) | 99.9% | 100% | **99.7%** | 71% | 85% | 78% | 96% |
+  | base-768 (win) | 99.8% | 100% | 99.8% | 67% | 79% | 69% | 92% |
+  | margin-768 (the base) | 97.0% | 82% | **55%** | 84% | 75% | 88% | 95% |
+  | king pointer | 88% | 46% | **18%** | 90% | 88% | 79% | 95% |
+  | king pointer, seed 1 | 98% | 92% | **69%** | 79% | 82% | 72% | 97% |
+
+  ("right": the policy or the value head's choice against "swap only for a lower card", equal
+  cards left out; "global token" and "card tokens": probe accuracy for "lower", majority class
+  61-67%; the input embedding probes at the majority class, as a control should.)
+- **Strength** (2,000 games per size vs a careful field; ladder `runs/king-ladder.txt`, ± 5):
+
+  | run | n=2 | n=3 | n=4 | n=5 | n=6 | careful | ladder |
+  |---|---|---|---|---|---|---|---|
+  | margin-768 | 1.10 | 1.21 | 1.23 | 1.17 | 1.30 | 1.20 | 1241 |
+  | margin-768, seed 1 | 1.07 | 1.14 | 1.27 | 1.22 | 1.25 | 1.19 | 1235 |
+  | king pointer | 1.07 | 1.19 | 1.22 | 1.17 | 1.26 | 1.18 | 1229 |
+  | king pointer, seed 1 | 1.10 | 1.19 | 1.24 | 1.25 | 1.25 | 1.21 | 1228 |
+
+  Overriding the decision outright (`--policy lower`) moves the base 1.202 -> 1.213, within noise:
+  the decision is worth about 0.01.
+- **Reading:**
+  - The two card tokens hold the comparison almost perfectly (92-97%); the global token, which
+    the swap logit is read from, holds it only partly (69-88%). With the win reward the policy
+    swaps at every king; the margin reward got it halfway (55% for a higher card).
+  - **The pointer gives the decision direct access to those card tokens, and it still is not
+    learned reliably**: one seed learned it (18% for a higher card, the best of any network),
+    the other did worse than the base (69%). The pointer is linear in the two tokens, where a
+    linear probe reads "lower" at 96.5%, so what is missing is not the information or the
+    capacity to route it: it is the learning signal. The decision is rare (about one in six
+    games) and worth about 0.01, and PPO's per-decision signal in a game this lucky is too weak
+    to settle it.
+  - Strength unchanged or slightly lower (ladder -9 on average, near the spread).
+- **Decision:** `king_pointer` stays in the code, off. `cambio kings` stays as the diagnostic. The
+  lesson for the size question: here the bottleneck was the signal, not the size; the belief
+  heads (3.10) attack exactly that (a dense, low-noise target every decision).
+
 ## 2026-12-25 · a rough ceiling (ROADMAP 3.9): careful with perfect sight wins 1.48 vs careful; the network covers ~40% of that gap
 
 - **Code:** `cambio/agents/cheat.py`, `CheatAgent` (spec `cheat:base=careful[,careful's

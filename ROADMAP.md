@@ -93,11 +93,15 @@ the efficiency cores); train with the machine otherwise idle, or measure under t
    net needs more data before it plateaus), a second seed where a gain is near the spread. If
    strength keeps rising with size, scale up; if it flattens, capacity is not the limit. 128x3
    alone matched batch 768's gain in 3.1 but the two were never stacked.
-8. **King-decision diagnostic.** The network swaps at ~99-100% of king decisions, even for a
+8. [x] **King-decision diagnostic.** The network swaps at ~99-100% of king decisions, even for a
    higher card, though it has seen both cards since PR #7. Find where the information is lost:
    the swap rate by card difference; linear probes for "the looked-at card is lower" on the
    trunk, layer by layer (the input embedding as a control); and the value head's own
    comparison of swap vs keep. Then fix it where it breaks (policy, value or representation).
+   `cambio kings`: the card tokens hold "lower" at 92-97%, the global token at 69-88%. A pointer
+   head reading the cards (`king_pointer`) learned the swap on one seed and not the other, no
+   strength gain: the information is there, the signal to use it is weak (worth ~0.01). Off by
+   default (PR #25).
 9. [x] **A rough ceiling.** A cheating player that sees every card (and a careful player given the same
    sight): how far above careful perfect information goes. That bounds the headroom left to
    a fair player in a game this lucky. `cheat:base=careful,call_max=99,call_lead=4` (sees every
