@@ -1,5 +1,5 @@
 """Agents by name: ``random`` | ``heuristic`` | ``careful`` | ``heuristic:call_threshold=4`` |
-``ckpt.pt``.
+``ckpt.pt`` | ``search:ckpt=x.pt[,worlds=8,depth=4,read=self,gate=0.05]`` (decision-time search).
 
 One place turns a string into an agent, for the CLI, the ladder's gauntlet and anything else
 that names players. ``name:key=value,key=value`` passes keyword arguments to the agent's
@@ -30,7 +30,7 @@ def _parse(v: str):
 
 def parse_spec(spec: str) -> tuple[str, dict]:
     """``"heuristic:call_threshold=4"`` -> ``("heuristic", {"call_threshold": 4})``."""
-    if spec.endswith(".pt") or ":" not in spec:
+    if ":" not in spec or (spec.endswith(".pt") and not spec.startswith("search:")):
         return spec, {}
     name, args = spec.split(":", 1)
     kwargs = {}
@@ -56,9 +56,20 @@ def make_agent(spec: str, rules: Rules, seed: int = 0) -> Agent:
         if kwargs:
             agent.name = spec
         return agent
+    if name == "search":   # search:ckpt=runs/x/latest.pt[,worlds=8,depth=4,...]
+        from cambio.agents.search import SearchAgent
+
+        kwargs = dict(kwargs)
+        ckpt = kwargs.pop("ckpt", None)
+        if not ckpt:
+            raise ValueError(f"{spec!r}: search needs ckpt=path/to.pt")
+        for k in ("depth", "gate"):   # none: to the end; no call search
+            if str(kwargs.get(k, "")).lower() in ("none", "end"):
+                kwargs[k] = None
+        return SearchAgent(make_agent(ckpt, rules, seed), seed=seed, name=spec, **kwargs)
     if not name.endswith(".pt"):
         raise ValueError(f"unknown agent {spec!r}: random | heuristic[:k=v,...] | "
-                         "careful[:k=v,...] | path/to.pt")
+                         "careful[:k=v,...] | search:ckpt=x.pt[,...] | path/to.pt")
     from cambio.agents.neural import NeuralAgent
     from cambio.nn.model import load
     from cambio.stamp import mismatches
