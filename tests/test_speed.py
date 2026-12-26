@@ -98,6 +98,21 @@ def test_variants_parse():
             P.variant(bad)
 
 
+def test_a_variant_that_fails_is_reported_not_fatal(monkeypatch):
+    cfg, model, batch = _setup()
+    real = P.prepare
+
+    def picky(m, run):
+        if run.precision == "bf16":
+            raise RuntimeError("not on this device")
+        return real(m, run)
+
+    monkeypatch.setattr(P, "prepare", picky)
+    rows = P.profile_update(cfg, model, batch, ["cpu"], [64], repeats=1,
+                            variants=["", "precision=bf16"])
+    assert "wall_s" in rows[0] and rows[1]["error"] == "RuntimeError: not on this device"
+
+
 def test_unknown_precision_is_refused():
     with pytest.raises(ValueError, match="precision"):
         load_config(None, precision="fp8")

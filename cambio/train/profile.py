@@ -175,20 +175,24 @@ def profile_update(cfg: TrainConfig, model: CambioNet, batch: dict, devices: lis
         run_cfg = replace(cfg, minibatch=mb, **variant(spec))
         m = CambioNet(model.cfg)
         m.load_state_dict(state)
-        prepare(m.to(device).eval(), run_cfg)
         opt = torch.optim.AdamW(m.parameters(), lr=run_cfg.lr)
         scaler = scaler_for(run_cfg, device)  # one across the runs, as training keeps it
-        ppo_update(m, opt, batch, run_cfg, device, scaler=scaler)  # warm-up (and compile)
-        _sync(device)
-        walls = []
-        for _ in range(repeats):
-            t = time.perf_counter()
-            ppo_update(m, opt, batch, run_cfg, device, scaler=scaler)
+        row = {"device": device.type, "minibatch": mb, "variant": spec}
+        try:
+            prepare(m.to(device).eval(), run_cfg)
+            ppo_update(m, opt, batch, run_cfg, device, scaler=scaler)  # warm-up (and compile)
             _sync(device)
-            walls.append(time.perf_counter() - t)
-        sections, steps = _update_sections(m, opt, batch, run_cfg, device, scaler)
-        rows.append({"device": device.type, "minibatch": mb, "variant": spec,
-                     "wall_s": min(walls), "minibatches": steps, "sections": sections})
+            walls = []
+            for _ in range(repeats):
+                t = time.perf_counter()
+                ppo_update(m, opt, batch, run_cfg, device, scaler=scaler)
+                _sync(device)
+                walls.append(time.perf_counter() - t)
+            sections, steps = _update_sections(m, opt, batch, run_cfg, device, scaler)
+        except Exception as e:  # noqa: BLE001 (a variant this device cannot run: say so, go on)
+            rows.append({**row, "error": f"{type(e).__name__}: {str(e).splitlines()[0][:200]}"})
+            continue
+        rows.append({**row, "wall_s": min(walls), "minibatches": steps, "sections": sections})
     return rows
 
 
@@ -356,6 +360,10 @@ def report(p: dict) -> str:
                  "by section):")
     for r in p["update"]:
         label = f" [{r['variant']}]" if r.get("variant") else ""
+        if "error" in r:
+            lines.append(f"  {r['device']:4s} minibatch {r['minibatch']:6d}{label}: failed "
+                         f"({r['error']})")
+            continue
         lines.append(f"  {r['device']:4s} minibatch {r['minibatch']:6d}{label}: "
                      f"{r['wall_s']:.2f} s "
                      f"({r['minibatches']} minibatches, "
@@ -386,8 +394,8 @@ def report(p: dict) -> str:
                      f"{e['total_s'] / p['eval_every']:.2f} s per iteration")
         lines += pct(e["sections"], e["total_s"])
     lines.append("")
-    upd = min((r for r in p["update"] if r["minibatch"] == p["update"][0]["minibatch"]),
-              key=lambda r: r["wall_s"])
+    ran = [r for r in p["update"] if "error" not in r]
+    upd = min((r for r in ran if r["minibatch"] == ran[0]["minibatch"]), key=lambda r: r["wall_s"])
     ev = p["eval"]["total_s"] / p["eval_every"] if p["eval"] else 0.0
     full = roll + upd["wall_s"] + ev
     lines.append(f"per iteration (best update device, {upd['device']}): rollouts {roll:.2f} s "
