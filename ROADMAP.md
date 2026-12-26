@@ -259,10 +259,16 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
     slam-open (does it learn to slam what it knows, and to slam blind when it pays?) and on
     the standard game: (a) shaped rewards from the true game, potential-based so the best play
     is unchanged (Ng et al. 1999): each decision credited with the change in its seat's true
-    expected standing, e.g. a card shed by a slam; (b) weighting decision types in the loss
+    hand total, never its card count (shedding a red king raises the total by 1; a joker
+    changes nothing); (b) weighting decision types in the loss
     by how rare they are (per-phase weights), so ten passes do not drown one slam; (c)
     keeping exploration up where it collapses: a slower entropy decay or a per-phase entropy
-    bonus. Still the network learning from the game, not a rule.
+    bonus. Still the network learning from the game, not a rule. A behaviour check for each
+    fix (the user's edge case): slam your own known red king or joker only when an opponent
+    knows it and would slam it (then give you a worse card); otherwise keep it. P(slam it) by
+    whether an opponent has seen that card (the engine's seen-by marks), as `cambio keep` does
+    for keeping. careful gets it half right: it never slams a red king, always a known joker,
+    and ignores who has seen it.
 
 ## Phase 4: variations of optimal play
 
