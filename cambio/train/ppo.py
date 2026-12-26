@@ -15,6 +15,7 @@ import json
 import random
 import time
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import nullcontext
 from dataclasses import replace
 from multiprocessing import get_context
 
@@ -76,6 +77,30 @@ def _nolap(key: str) -> None:
     pass
 
 
+def prepare(model, cfg: TrainConfig):
+    """The learner as ``cfg`` runs it: with ``compile``, its trunk compiled in place (the
+    trunk is where the arithmetic is; packing to the longest row makes its length vary, hence
+    ``dynamic``). The weights and the checkpoint keys are unchanged."""
+    if cfg.compile:
+        model.trunk.compile(dynamic=True)
+    return model
+
+
+def autocast(cfg: TrainConfig, device):
+    """The update's forward passes and losses in ``cfg.precision`` (torch.autocast: matrix
+    products in half precision, reductions and the softmaxes in float32)."""
+    if cfg.precision == "fp32":
+        return nullcontext()
+    dtype = {"fp16": torch.float16, "bf16": torch.bfloat16}[cfg.precision]
+    return torch.autocast(torch.device(device).type, dtype=dtype)
+
+
+def scaler_for(cfg: TrainConfig, device) -> torch.amp.GradScaler:
+    """float16 gradients underflow without loss scaling; the scaler is a pass-through
+    otherwise. Kept across updates, so its scale settles."""
+    return torch.amp.GradScaler(torch.device(device).type, enabled=cfg.precision == "fp16")
+
+
 def _logp(model, t: dict, idx) -> torch.Tensor:
     logits, _ = model(t["slots"][idx], t["glob"][idx], t["mask"][idx], t["n"][idx])
     return torch.log_softmax(logits, -1).gather(1, t["action"][idx].unsqueeze(1)).squeeze(1)
@@ -101,9 +126,11 @@ def belief_loss(pred, t: dict, idx):
     return card_loss, card_acc, total_loss
 
 
-def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device, lap=_nolap) -> dict:
+def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device, lap=_nolap,
+               scaler: torch.amp.GradScaler | None = None) -> dict:
     """Clipped PPO over ``batch``. ``lap(section)`` is called as each section of a minibatch ends
-    (``cambio profile`` times them; training passes nothing).
+    (``cambio profile`` times them; training passes nothing). ``scaler``: the loss scaler for
+    ``cfg.precision`` fp16, kept across updates by training (a fresh one if none).
 
     With ``cfg.decoupled`` (decoupled PPO, Hilton et al. 2021) the trust region is measured from
     the weights at the start of this update (the proximal policy), not from the weights that
@@ -119,9 +146,10 @@ def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device, lap=_nolap) ->
     stats = {"pi_loss": 0.0, "v_loss": 0.0, "entropy": 0.0, "kl": 0.0, "clipfrac": 0.0}
     if belief:
         stats.update(card_loss=0.0, card_acc=0.0, total_loss=0.0)
+    scaler = scaler or scaler_for(cfg, device)
     lap("to device")
     if cfg.decoupled:
-        with torch.no_grad():
+        with torch.no_grad(), autocast(cfg, device):
             prox = torch.cat([_logp(model, t, slice(i, i + cfg.minibatch))
                               for i in range(0, m, cfg.minibatch)])
             stats["lag_kl"] = (t["logp"] - prox).mean().item()
@@ -134,29 +162,32 @@ def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device, lap=_nolap) ->
         perm = torch.randperm(m, device=device)
         for start in range(0, m, cfg.minibatch):
             idx = perm[start : start + cfg.minibatch]
-            out = model(t["slots"][idx], t["glob"][idx], t["mask"][idx], t["n"][idx],
-                        return_belief=belief)
-            logits, vlogits = out[0], out[1]
-            logp_all = torch.log_softmax(logits, -1)
-            logp = logp_all.gather(1, t["action"][idx].unsqueeze(1)).squeeze(1)
-            ratio = torch.exp(logp - t["logp"][idx])
-            a = t["adv"][idx]
-            pi_loss = -torch.min(ratio * a, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * a).mean()
-            probs = logp_all.exp()
-            entropy = -(probs * logp_all.clamp(min=-30)).sum(-1).mean()
-            v_loss = -(t["shares"][idx] * torch.log_softmax(vlogits, -1).clamp(min=-30)).sum(
-                -1
-            ).mean()
-            loss = pi_loss + cfg.value_coef * v_loss - cfg.entropy * entropy
-            if belief:
-                card_loss, card_acc, total_loss = belief_loss(out[2], t, idx)
-                loss = loss + cfg.belief_coef * (card_loss + total_loss)
+            with autocast(cfg, device):
+                out = model(t["slots"][idx], t["glob"][idx], t["mask"][idx], t["n"][idx],
+                            return_belief=belief)
+                logits, vlogits = out[0], out[1]
+                logp_all = torch.log_softmax(logits, -1)
+                logp = logp_all.gather(1, t["action"][idx].unsqueeze(1)).squeeze(1)
+                ratio = torch.exp(logp - t["logp"][idx])
+                a = t["adv"][idx]
+                pi_loss = -torch.min(ratio * a,
+                                     ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * a).mean()
+                probs = logp_all.exp()
+                entropy = -(probs * logp_all.clamp(min=-30)).sum(-1).mean()
+                v_loss = -(t["shares"][idx] * torch.log_softmax(vlogits, -1).clamp(min=-30)
+                           ).sum(-1).mean()
+                loss = pi_loss + cfg.value_coef * v_loss - cfg.entropy * entropy
+                if belief:
+                    card_loss, card_acc, total_loss = belief_loss(out[2], t, idx)
+                    loss = loss + cfg.belief_coef * (card_loss + total_loss)
             lap("forward + loss")
             opt.zero_grad(set_to_none=True)
-            loss.backward()
+            scaler.scale(loss).backward()
             lap("backward")
+            scaler.unscale_(opt)
             torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.max_grad_norm)
-            opt.step()
+            scaler.step(opt)
+            scaler.update()
             lap("clip + optimizer step")
             with torch.no_grad():
                 stats["pi_loss"] += pi_loss.item()
@@ -198,8 +229,9 @@ def train(cfg: TrainConfig, resume: str | None = None, init: str | None = None) 
     else:
         model = CambioNet(cfg.net)
     run_stamp = _stamp_run(out, rules, cfg, start_iter, resume, init)
-    model.to(device).eval()
+    prepare(model.to(device).eval(), cfg)
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr)
+    scaler = scaler_for(cfg, device)
     league = League(cfg.pool_size, cfg.pfsp)
     # the exploiter (ROADMAP 3.3): a second network trained only to beat the learner, from the
     # learner's weights; every exploiter_every iterations it joins the pool and starts again
@@ -207,8 +239,9 @@ def train(cfg: TrainConfig, resume: str | None = None, init: str | None = None) 
     if cfg.exploiter_frac:
         exploiter = CambioNet(NetConfig(**model.config_dict()))
         exploiter.load_state_dict(model.state_dict())
-        exploiter.to(device).eval()
+        prepare(exploiter.to(device).eval(), cfg)
         exploiter_opt = torch.optim.AdamW(exploiter.parameters(), lr=cfg.lr)
+        exploiter_scaler = scaler_for(cfg, device)
     curriculum = SizeCurriculum(cfg.players, cfg.size_curriculum, cfg.curriculum_ema)
     task_cfg = cfg.as_dict()
     task_cfg["net"] = model.config_dict()
@@ -276,13 +309,15 @@ def train(cfg: TrainConfig, resume: str | None = None, init: str | None = None) 
             now = cfg.scheduled((it - start_iter) / max(cfg.iterations - 1, 1))
             for group in opt.param_groups:
                 group["lr"] = now["lr"]
-            stats = ppo_update(model, opt, batch, replace(cfg, entropy=now["entropy"]), device)
+            stats = ppo_update(model, opt, batch, replace(cfg, entropy=now["entropy"]), device,
+                               scaler=scaler)
             if eparts:
                 for group in exploiter_opt.param_groups:
                     group["lr"] = now["lr"]
                 ebatch = {k: np.concatenate([p[k] for p in eparts]) for k in eparts[0]}
                 estats = ppo_update(exploiter, exploiter_opt, ebatch,
-                                    replace(cfg, entropy=now["entropy"]), device)
+                                    replace(cfg, entropy=now["entropy"]), device,
+                                    scaler=exploiter_scaler)
                 g = ebatch["league_games"]
                 x = float((ebatch["league_x"] * g).sum() / max(g.sum(), 1))
                 stats["exploiter_x"] = round(x, 3)   # its head-to-head chance against the learner

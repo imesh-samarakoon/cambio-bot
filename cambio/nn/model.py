@@ -108,7 +108,8 @@ class CambioNet(nn.Module):
         g = h[:, 0]
         slot_logits = self.slot_head(h[:, 1:]).squeeze(-1)
         if order is not None:  # back to every position; the skipped ones are never legal
-            slot_logits = torch.zeros(b, N_TOKENS, dtype=h.dtype, device=h.device).scatter(
+            slot_logits = torch.zeros(b, N_TOKENS, dtype=slot_logits.dtype,
+                                      device=h.device).scatter(
                 1, order, slot_logits)
         fixed = self.fixed_head(g)
         if king is not None:
@@ -116,19 +117,20 @@ class CambioNet(nn.Module):
             look = king[..., 1].amax(1, keepdim=True)                     # [B, 1]
             k = (self.king_head(h[:, 1:]) * king).sum((1, 2)).unsqueeze(1) * look
             fixed = fixed + k * self.confirm_hot
-        logits = torch.cat([fixed, slot_logits], dim=1)
+        # float32 from here (a no-op unless autocast): -1e9 does not fit in float16
+        logits = torch.cat([fixed, slot_logits], dim=1).float()
         logits = logits.masked_fill(~mask, -1e9)
         seats = torch.arange(A.MAX_SEATS, device=x.device).unsqueeze(0)
         seat_absent = seats >= n_players.unsqueeze(1)
-        value_logits = self.value_head(g).masked_fill(seat_absent, -1e9)
+        value_logits = self.value_head(g).float().masked_fill(seat_absent, -1e9)
         extra = []
         if return_belief:
-            card = self.card_head(h[:, 1:])
+            card = self.card_head(h[:, 1:]).float()
             if order is not None:
-                card = torch.zeros(b, N_TOKENS, card.shape[-1], dtype=h.dtype,
+                card = torch.zeros(b, N_TOKENS, card.shape[-1], dtype=card.dtype,
                                    device=h.device).scatter(
                     1, order.unsqueeze(-1).expand_as(card), card)
-            extra.append((card, self.total_head(g)))
+            extra.append((card, self.total_head(g).float()))
         if return_hidden:
             if order is not None:
                 full = torch.zeros(b, N_TOKENS, h.shape[-1], dtype=h.dtype, device=h.device)

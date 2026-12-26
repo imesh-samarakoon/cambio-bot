@@ -180,7 +180,8 @@ def cmd_profile(args):
     p = profile(cfg, checkpoint=args.checkpoint, iterations=args.iterations,
                 devices=args.devices.split(","),
                 minibatches=[int(x) for x in args.minibatch.split(",")] if args.minibatch
-                else None, skip_eval=args.no_eval)
+                else None, skip_eval=args.no_eval,
+                variants=[v.strip() for v in args.variants.split(";")] if args.variants else None)
     print(report(p))
     if args.json:
         with open(args.json, "w") as f:
@@ -424,6 +425,9 @@ def main(argv=None):
     pr.add_argument("--minibatch", help="minibatch sizes to compare, e.g. 1024,4096,16384")
     pr.add_argument("--no-eval", action="store_true", help="skip the evaluation")
     pr.add_argument("--json", help="also write the raw numbers here")
+    pr.add_argument("--variants", help="learner options to compare, ';' between variants, e.g. "
+                    "'precision=fp32;precision=fp16;compile=true;compile=true,precision=fp16' "
+                    "(an empty one is the config as it is)")
     pr.set_defaults(fn=cmd_profile)
 
     sa = sub.add_parser("sample", help="save a sample game from each checkpoint of a run")
