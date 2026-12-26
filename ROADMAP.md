@@ -198,15 +198,23 @@ results a lot, but not what a fair player can reach.
     with careful (or the net) for every seat, take the move with the best mean result. No
     training. If even that is ~1.1 vs careful, the fair ceiling is low (luck); at 1.3 or more,
     the skill is there and training is not reaching it. 3.6's search covered kings only.
-17. **Duplicate draws.** Hold the draws fixed too: each seat draws from its own stream of the
+17. **Bigger batches: is noise the limit?** (the user's call, 2026-12-26, ahead of duplicate
+    draws.) Train the 1v1 64x2 with 4x the games per iteration (3,072) and a 4x minibatch
+    (16,384), so the number of optimizer steps is unchanged and each averages over four times
+    the samples: half the gradient noise, the same lr (3e-4) and 750 iterations. Compared with
+    the standard 64x2 (0.96 / 1.09 vs careful, two seeds). Clearly higher (well past 1.09):
+    noise limits learning, and 18-19 are worth building; about the same: it does not. One seed
+    first; a second if it lands near the seed spread.
+18. **Duplicate draws.** Hold the draws fixed too: each seat draws from its own stream of the
     shuffled deck (the k-th card a seat draws is the same in every rotation), so a duplicate
     pair differs only in decisions. How much of the luck the draws carry (kappa again); a
     variant of the game for measurement only (counting still sees one deck), checked against
     the real game's win rates.
-18. **Training with less luck.** If 16 finds headroom: score each decision against the same
-    deal (and, with 17, the same draws) played with the seats swapped, so most of the luck
-    cancels out of the advantage; or far bigger batches. If strength rises, the noisy signal
-    was the limit.
+19. **Training with less luck.** If 16 finds headroom and 17 says noise limits learning: score
+    each decision against the same deal (and, with 18, the same draws) played with the seats swapped, so most of the luck
+    cancels out of the advantage (a paired baseline; it pays only if 18 shows a pair shares
+    much of the luck). Rather than keeping only pairs won twice (the user's first idea): that
+    discards most decisions and teaches what worked when lucky.
 
 ## Phase 4: variations of optimal play
 

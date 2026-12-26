@@ -5,6 +5,15 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-26 · bigger batches (ROADMAP 3.17): 64x2, 4x games and minibatch, queued
+
+- **Question (the user's):** is the noisy signal from a lucky game what limits learning?
+- **Config:** `configs/train/batch/net64x2-g3072.yml`: the 1v1 base at 64x2 (standard rules),
+  3,072 games per iteration and a 16,384 minibatch (both 4x), so the optimizer takes as many
+  steps as before, each averaged over four times the samples; lr 3e-4, 750 iterations, seed 0.
+  Compared with the 1v1 sweep's 64x2 (careful 0.96 / 1.09; duplicate 0.98 / 1.09).
+- **Result:** to come.
+
 ## 2026-12-26 · slamming open to everyone (the `slam-open` preset): 64x2, 750 iterations, queued
 
 - **Rules (the user's variant):** the slam preset, and every player is offered every slam
@@ -25,7 +34,7 @@ config); `base` and `base-trial` predate it, and their commit is the one recorde
   (`cambio/game/presets/slam.yml`: `snap_others`, `snap_owner_first`); the standard game is
   unchanged (`test_owner_first_leaves_the_standard_game_unchanged`).
 - **Why:** it rewards tracking cards the opponent has lost track of, so there may be more skill
-  above careful to find (the luck question, 3.15-3.18).
+  above careful to find (the luck question, 3.15-3.19).
 - **Config:** `configs/train/slam/net64x2.yml`: the 1v1 base at 64x2, 750 iterations (as the
   1v1 sweep's 64x2). Scored under the slam rules: against careful (4,000 games), `cambio
   duplicate`, and the ladder's spread from random to the best; compared with the standard
@@ -58,7 +67,7 @@ config); `base` and `base-trial` predate it, and their commit is the one recorde
   - **The deal is a small part of the luck** (kappa 0.04-0.10). Whatever luck there is lives
     after the deal, in the draws: in a duplicate pair the deck order is the same, but once one
     player decides differently (takes the discard, calls), who draws which card shifts, so a
-    duplicate cannot hold it fixed. 3.17 holds the draws fixed too.
+    duplicate cannot hold it fixed. 3.18 holds the draws fixed too.
   - **The duplicate is no sharper an eval** (~1.2x fewer games for the same error): not worth
     switching the evals to.
   - **Skill shows clearly at the low end:** careful wins 77% of games against heuristic, 96.5%
