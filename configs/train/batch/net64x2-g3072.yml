@@ -1,0 +1,21 @@
+# ROADMAP 3.17: the 1v1 base at 64 x 2 with 4x the games per iteration and a 4x minibatch, so as
+# many optimizer steps as the sweep's 64x2, each over four times the samples (half the noise).
+name: batch-net64x2-g3072
+rules: standard
+players: [2]            # 1v1 only (2026-12-26; 4 players only before)
+memory: [null]          # null = perfect recall; e.g. [5] caps every seat at 5 cards
+net: {d_model: 64, layers: 2, heads: 4, belief: true, history: 6}  # belief heads, 6 turns of move history
+iterations: 750             # as the 1v1 sweep's 64x2
+games_per_iter: 3072        # 4x
+workers: 6
+lr: 0.0003
+epochs: 2
+minibatch: 16384            # 4x: the same optimizer steps per iteration
+entropy: 0.01
+snapshot_every: 10
+league_frac: 0.25
+eval_every: 10
+eval_games: 120
+sample_games: 10        # self-play games saved for `cambio review`, evenly spaced
+sample_same_deal: false # true: every generation plays the same deal
+reward: margin          # win | rank | margin (ROADMAP 3.5); margin_temp 5
