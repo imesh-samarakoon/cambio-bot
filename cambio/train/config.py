@@ -86,10 +86,11 @@ class TrainConfig:
     # the learner's arithmetic (ROADMAP Phase 2, speed at scale); the workers always play in
     # float32. precision: fp32 | fp16 | bf16, autocast in the update (fp16 with a loss scaler);
     # compile: torch.compile the learner's trunk (in place: checkpoints are unchanged);
-    # buckets: the trunk runs on this many groups of rows by length, less padding, same function
+    # trunk_rows: the learner's trunk runs on at most this many rows at a time (0: the whole
+    # minibatch at once), sorted by length: the same function, much faster on MPS
     precision: str = "fp32"
     compile: bool = False
-    buckets: int = 1
+    trunk_rows: int = 1024
     out_dir: str = "runs"
 
     @property
@@ -123,6 +124,6 @@ def load_config(path: str | Path | None = None, **overrides) -> TrainConfig:
         raise ValueError(f"unknown reward {cfg.reward!r}: win | rank | margin")
     if cfg.precision not in PRECISIONS:
         raise ValueError(f"unknown precision {cfg.precision!r}: {' | '.join(PRECISIONS)}")
-    if cfg.buckets < 1:
-        raise ValueError(f"buckets must be at least 1, not {cfg.buckets}")
+    if cfg.trunk_rows < 0:
+        raise ValueError(f"trunk_rows must be 0 (all) or more, not {cfg.trunk_rows}")
     return cfg

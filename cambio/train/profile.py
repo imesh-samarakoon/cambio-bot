@@ -144,7 +144,7 @@ def profile_worker(cfg: TrainConfig, model: CambioNet, seed: int = 0) -> dict:
 
 
 def variant(spec: str) -> dict:
-    """``"precision=fp16,compile=true,buckets=4"`` -> the learner options it sets ("" sets
+    """``"precision=fp16,compile=true,trunk_rows=1024"`` -> the learner options it sets ("" sets
     none)."""
     out: dict = {}
     for part in filter(None, (p.strip() for p in spec.split(","))):
@@ -153,11 +153,11 @@ def variant(spec: str) -> dict:
             out[key] = value
         elif key == "compile" and value in ("true", "false"):
             out[key] = value == "true"
-        elif key == "buckets" and value.isdigit() and int(value) >= 1:
+        elif key == "trunk_rows" and value.isdigit():
             out[key] = int(value)
         else:
             raise ValueError(f"bad variant {part!r}: precision={'|'.join(PRECISIONS)}, "
-                             "compile=true|false, buckets=N")
+                             "compile=true|false, trunk_rows=N")
     return out
 
 

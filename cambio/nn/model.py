@@ -72,7 +72,7 @@ class CambioNet(nn.Module):
         seat_of_token = torch.arange(N_TOKENS) // A.MAX_SLOTS
         self.register_buffer("seat_of_token", seat_of_token, persistent=False)
         self.pack = True  # skip_empty: drop masked positions (False: mask them in place; tests)
-        self.buckets = 1  # the trunk runs on this many groups of rows, by length (``_trunk``)
+        self.trunk_rows = 0  # the trunk runs on at most this many rows at a time (0: all)
 
     def skipped(self, slots, n_players):
         """[B, N_TOKENS] True where a position does not attend: an absent seat, and with
@@ -84,16 +84,19 @@ class CambioNet(nn.Module):
         return skip
 
     def _trunk(self, x, pad):
-        """The trunk over [B, T, d] with its padding mask. With ``buckets`` > 1 the rows are
-        sorted by length and split into that many groups of equal size, each cut to its own
-        longest row: a row attends only within itself, so this is the same function with less
-        padding. Positions past a group's longest row come back as zeros: padding, whose
-        outputs are never read (the policy masks them, the belief loss skips them)."""
-        if self.buckets <= 1 or x.shape[0] < 2 * self.buckets:
+        """The trunk over [B, T, d] with its padding mask. With ``trunk_rows`` the rows go
+        through in groups of at most that many: on MPS one large batch costs far more per row
+        than several smaller ones (ROADMAP 2.11). Rows are sorted by length first and each group
+        is cut to its own longest row, so the groups also carry less padding. A row attends
+        only within itself, so this is the same function. Positions past a group's longest row
+        come back as zeros: padding, whose outputs are never read (the policy masks them, the
+        belief loss skips them)."""
+        b = x.shape[0]
+        if not self.trunk_rows or b <= self.trunk_rows:
             return self.trunk(x, src_key_padding_mask=pad)
         lengths = (~pad).sum(1)
         rows = torch.argsort(lengths, stable=True)
-        groups = rows.tensor_split(self.buckets)
+        groups = rows.tensor_split(-(-b // self.trunk_rows))       # equal sizes, <= trunk_rows
         longest = [int(n) for n in torch.stack([lengths[g].max() for g in groups]).tolist()]
         t = x.shape[1]
         out = [nn.functional.pad(self.trunk(x[g, :n], src_key_padding_mask=pad[g, :n]),
