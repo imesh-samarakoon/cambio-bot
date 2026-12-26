@@ -9,6 +9,9 @@ Times the three parts of an iteration as ``train`` runs them, and splits each:
 - **the PPO update**: on each device asked for, per minibatch: moving the batch to the device,
   forward, backward, the optimizer step, and the ``.item()`` reads of the statistics, each
   section synchronized so its time is its own; and the unsynchronized update as training runs it.
+- **where the update's arithmetic goes**: the share of the trunk's tokens that are padding
+  (``padding``), and one encoder layer timed in parts, attention against feed-forward
+  (``profile_layer``).
 - **the in-training evaluation**: ``evaluate`` against ``eval_opponent``, split into the
   opponent's decisions, the network's, the engine's and the rest.
 
@@ -18,6 +21,7 @@ so the profile runs the code training runs, not a copy of it.
 
 from __future__ import annotations
 
+import copy
 import random
 import time
 from collections import defaultdict
@@ -183,6 +187,80 @@ def _update_sections(model, opt, batch: dict, cfg: TrainConfig, device) -> tuple
     return dict(clock), out["minibatches"]
 
 
+def padding(model: CambioNet, batch: dict, minibatch: int, seed: int = 0) -> dict:
+    """How much of the trunk's work is padding: each minibatch is packed to its longest row
+    (``skip_empty``), so a row shorter than that carries empty tokens. Minibatches drawn as
+    the update draws them (a random permutation); lengths count the global token."""
+    with torch.no_grad():
+        kept = (~model.skipped(torch.as_tensor(batch["slots"]), torch.as_tensor(batch["n"])))
+        lengths = kept.sum(1).numpy() + 1
+    perm = np.random.default_rng(seed).permutation(len(lengths))
+    used = padded = 0
+    longest = []
+    for i in range(0, len(perm), minibatch):
+        rows = lengths[perm[i: i + minibatch]]
+        used += int(rows.sum())
+        padded += int(rows.max()) * len(rows)
+        longest.append(int(rows.max()))
+    return {"mean_length": float(lengths.mean()), "max_length": int(lengths.max()),
+            "mean_longest": float(np.mean(longest)), "padding_share": 1 - used / padded}
+
+
+def attention_block(layer, x, pad):
+    """A ``norm_first`` encoder layer's first half: x + attention(norm1(x))."""
+    y = layer.norm1(x)
+    return x + layer.dropout1(layer.self_attn(y, y, y, key_padding_mask=pad,
+                                              need_weights=False)[0])
+
+
+def feed_forward_block(layer, x):
+    """Its second half: x + feed-forward(norm2(x))."""
+    y = layer.linear2(layer.dropout(layer.activation(layer.linear1(layer.norm2(x)))))
+    return x + layer.dropout2(y)
+
+
+def profile_layer(model: CambioNet, batch: dict, device_name: str, minibatch: int,
+                  repeats: int = 5, seed: int = 0) -> dict:
+    """One encoder layer's forward + backward at the update's shapes, split into its attention
+    block (pre-norm, projections, attention, residual), the attention core alone
+    (``scaled_dot_product_attention`` on the heads) and its feed-forward block. Runs the
+    model's own first layer, its parts called as ``norm_first`` layers call them; the input is
+    random, with the padding of a real minibatch (its rows' lengths, packed to the longest)."""
+    device = torch.device(_device(device_name))
+    layer = copy.deepcopy(model.trunk.layers[0]).to(device).train()
+    d, heads = layer.self_attn.embed_dim, layer.self_attn.num_heads
+    with torch.no_grad():
+        kept = (~model.skipped(torch.as_tensor(batch["slots"]), torch.as_tensor(batch["n"])))
+        lengths = kept.sum(1) + 1
+    g = torch.Generator().manual_seed(seed)
+    rows = lengths[torch.randperm(len(lengths), generator=g)[:minibatch]]
+    b, length = len(rows), int(rows.max())
+    pad = (torch.arange(length).unsqueeze(0) >= rows.unsqueeze(1)).to(device)
+    x = torch.randn(b, length, d, generator=g).to(device).requires_grad_()
+    q = torch.randn(b, heads, length, d // heads, generator=g).to(device).requires_grad_()
+    k, v = (t.detach().clone().requires_grad_() for t in (q, q))
+    keep = (~pad)[:, None, None, :]           # sdpa's boolean mask: True attends
+
+    def core():
+        return torch.nn.functional.scaled_dot_product_attention(q, k, v, attn_mask=keep)
+
+    out = {}
+    for name, fn in [("attention block", lambda: attention_block(layer, x, pad)),
+                     ("attention core", core),
+                     ("feed-forward block", lambda: feed_forward_block(layer, x))]:
+        fn().sum().backward()                 # warm-up
+        _sync(device)
+        walls = []
+        for _ in range(repeats):
+            t = time.perf_counter()
+            fn().sum().backward()
+            _sync(device)
+            walls.append(time.perf_counter() - t)
+        out[name] = min(walls)
+    return {"device": device.type, "minibatch": b, "length": length, "d_model": d,
+            "heads": heads, "sections": out}
+
+
 def profile_eval(cfg: TrainConfig, model: CambioNet) -> dict:
     """The in-training evaluation, as ``train`` calls it, split by section."""
     rules = load_rules(cfg.rules, **cfg.rules_overrides)
@@ -222,10 +300,13 @@ def profile(cfg: TrainConfig, checkpoint: str | None = None, iterations: int = 3
     model = _model(cfg, checkpoint)
     pool, batch = profile_pool(cfg, model, iterations, seed=cfg.seed)
     worker = profile_worker(cfg, model, seed=cfg.seed)
-    update = profile_update(cfg, model, batch, devices or ["cpu", "auto"],
-                            minibatches or [cfg.minibatch])
+    devices = devices or ["cpu", "auto"]
+    update = profile_update(cfg, model, batch, devices, minibatches or [cfg.minibatch])
+    pads = padding(model, batch, cfg.minibatch, seed=cfg.seed)
+    layer = profile_layer(model, batch, devices[-1], cfg.minibatch, seed=cfg.seed)
     ev = None if skip_eval else profile_eval(cfg, model)
     return {"checkpoint": checkpoint, "pool": pool, "worker": worker, "update": update,
+            "padding": pads, "layer": layer, "layers": model.cfg.layers,
             "eval": ev, "eval_every": cfg.eval_every, "workers": cfg.workers}
 
 
@@ -257,6 +338,22 @@ def report(p: dict) -> str:
                      f"{1000 * r['wall_s'] / max(r['minibatches'], 1):.0f} ms each)")
         total = sum(r["sections"].values())
         lines += pct(r["sections"], total)
+    if p.get("padding"):
+        pd = p["padding"]
+        lines.append(f"  tokens per row (with the global token): mean {pd['mean_length']:.1f}, "
+                     f"longest {pd['max_length']}; packed to a minibatch's longest, on average "
+                     f"{pd['mean_longest']:.1f}: {100 * pd['padding_share']:.0f}% of the "
+                     f"trunk's tokens are padding")
+    if p.get("layer"):
+        ly = p["layer"]
+        lines.append(f"  one encoder layer, forward + backward ({ly['device']}, "
+                     f"{ly['minibatch']} rows x {ly['length']} tokens, d_model {ly['d_model']}, "
+                     f"{ly['heads']} heads; x {p['layers']} layers in the trunk):")
+        sec = ly["sections"]
+        whole = sec["attention block"] + sec["feed-forward block"]
+        for k in ("attention block", "attention core", "feed-forward block"):
+            note = "  (part of the attention block)" if k == "attention core" else ""
+            lines.append(f"    {k:26s} {1000 * sec[k]:8.1f} ms  {100 * sec[k] / whole:5.1f}%{note}")
     if p["eval"]:
         e = p["eval"]
         lines.append("")
