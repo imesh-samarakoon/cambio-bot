@@ -45,7 +45,7 @@ The written rules leave these open; each is a knob in `Rules` with the default b
 | Does a red King have a power? | No, only Black Kings | `powers` |
 | Slam on "matching value" or rank? (J and Q are both 10) | Rank: a J matches only a J | `snap_match` |
 | Who slams first when several can? | Random each time (reaction speed is luck). The `slam` preset: a player who knows a matching card of their own goes before anyone who would slam someone else's, random within each group | `snap_owner_first` |
-| Are players asked to slam when they don't remember a match? | No: only players who remember a matching card are asked, so nobody gambles blind (much faster to simulate) | `snap_prompt: known` / `all` |
+| Are players asked to slam when they don't remember a match? | No: only players who remember a matching card are asked, so nobody gambles blind (much faster to simulate). The `slam-open` preset: everyone is asked every time, so a player may slam blind (to learn a card, say) | `snap_prompt: known` / `all` |
 | When does the slam window open after a power? | After the power is used | engine |
 | Can you slam an opponent's card? | No (the `slam` preset: yes, then you give them one of yours) | `snap_others` |
 | Is the caller's hand protected from switches? | No | `lock_caller` |

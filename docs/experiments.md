@@ -5,6 +5,17 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-26 · slamming open to everyone (the `slam-open` preset): 64x2, 750 iterations, queued
+
+- **Rules (the user's variant):** the slam preset, and every player is offered every slam
+  window (`snap_prompt: all`), not only those who remember a match. A player may slam blind:
+  a card it does not know, its own or an opponent's. A wrong slam shows the card to everyone
+  and costs a penalty card, so a blind slam buys information at a price; a lucky one sheds a
+  card. The question: does the network learn to slam for information when it is desperate?
+- **Config:** `configs/train/slam/net64x2-open.yml`, as slam-net64x2 otherwise. Scored as that
+  run, under `slam-open`, plus how often it slams blind and how often a blind slam is right.
+- **Result:** to come.
+
 ## 2026-12-26 · slamming others' cards, owner first (the `slam` preset): 64x2, 750 iterations, running
 
 - **Rules (the user's variant):** you may slam an opponent's card of the discard's rank; if
