@@ -84,7 +84,10 @@ was overhead-bound. Measure again at scale, then:
    / 2.0x faster at 64x2 / 128x3 / 256x4; a whole 128x3 iteration 1.54x in training. At 64x2
    the rollouts (2.1 s) now nearly match the update (2.9 s): 2.5-2.6 come back into view.
 
-**Scaling out: Databricks** (the user's request, 2026-12-26): one M1 Pro caps what we can try
+**Scaling out** *(deferred, 2026-12-26: the user's call to keep everything local for now; and
+not Databricks: its free tiers have little or no GPU, and its strengths are data pipelines. If
+revisited: one rented GPU machine with many CPU cores (Lambda, or RunPod with 16+ vCPUs) for 12-13,
+Modal for 15-16.)* Originally: Databricks (the user's request, 2026-12-26): one M1 Pro caps what we can try
 (a 64x2 run ~35-50 min, 3.17's bigger batches ~2-3 h, every eval on 6 cores). Port the same
 code, not a rewrite: the engine, the network and the configs stay as they are, the local path
 keeps working, and a seed gives the same games on either. The user sets up the workspace and
