@@ -15,6 +15,7 @@ import hashlib
 import json
 import platform
 import subprocess
+from dataclasses import MISSING, fields
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -85,10 +86,13 @@ def mismatches(s: dict | None, rules: Rules) -> list[str]:
         return []
     out = []
     if s.get("rules_hash") != rules_hash(rules):
-        trained = s.get("rules", {})
+        # a rule added since the checkpoint was stamped played as its default then
+        defaults = {f.name: f.default for f in fields(Rules) if f.default is not MISSING}
+        trained = {**defaults, **s.get("rules", {})}
         now = rules_to_dict(rules)
         diff = sorted(k for k in set(trained) | set(now) if trained.get(k) != now.get(k))
-        out.append(f"trained under other rules (differs in: {', '.join(diff) or '?'})")
+        if diff or not s.get("rules"):
+            out.append(f"trained under other rules (differs in: {', '.join(diff) or '?'})")
     if s.get("observation") and s["observation"] != observation():
         out.append(f"built for another observation layout {s['observation']}")
     return out
