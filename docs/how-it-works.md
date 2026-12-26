@@ -1,7 +1,8 @@
 # How cambio-bot works, in plain words
 
 This is the non-technical tour: what the computer players are, what they can see, what they can
-do, how they choose, and how they get better. For the exact rules see [rules.md](rules.md); for
+do, how they choose, and how they get better. For the exact rules see [rules.md](rules.md); for how each
+decision is computed inside the network, [how-it-decides.md](how-it-decides.md); for
 results see [experiments.md](experiments.md); for the plan see [../ROADMAP.md](../ROADMAP.md).
 
 ## The big picture

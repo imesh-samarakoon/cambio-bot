@@ -8,7 +8,8 @@ network handle 2 to 6) and under different memory limits, then studies how they 
 ordered plan (one item per PR); `docs/rules.md` is the rules as implemented, with every
 assumption; `docs/experiments.md` logs each training run's config, commit and result;
 `docs/how-it-works.md` is the non-technical tour (keep it true when what a network sees, does
-or learns changes).
+or learns changes); `docs/how-it-decides.md` is the transformer walkthrough (same rule; its
+traced numbers come from the checkpoint it names).
 
 ## Commands
 
