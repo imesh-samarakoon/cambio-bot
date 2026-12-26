@@ -112,7 +112,7 @@ was overhead-bound. Measure again at scale, then:
    compute. `search:ckpt=…`: kings only, 8 worlds, 4 decisions ahead, value from the searcher's
    own view: +0.02 to +0.04 vs careful on four win-reward models for 2.4x the play time; +0.007
    on the margin base. Searching Cambio calls lowered strength; off by default (PR #20).
-7. **Scaling sweep.** *(1v1 sweep running.)* The base as of 2026-12-25 (margin reward, 768 games per iteration,
+7. [x] **Scaling sweep.** The base as of 2026-12-25 (margin reward, 768 games per iteration,
    belief heads and move history on, 4 players; `configs/train/sweep/`): d_model x layers 64x2
    (500 iterations; also the 4-player reference), 128x3 (750) and 256x4 (1,000), since a bigger
    net needs more data before it plateaus (~0.5, 2 and 9 hours). Scored against careful (4,000
@@ -126,7 +126,10 @@ was overhead-bound. Measure again at scale, then:
    Second sweep (the user's call, 2026-12-26), in place of the 4-player second seeds: 1v1 only
    and 6 turns of move history (`history: 6`; was 3), now the base. 64x2 against 128x4, each on
    seeds 0 and 1, 750 iterations each (`configs/train/sweep-1v1/`, `make sweep`): scored against
-   careful, on the ladder and the keep check at 2 players.
+   careful, on the ladder and the keep check at 2 players. Result: no size effect at 1v1
+   (careful 1.08 vs 1.03, ladder 1172 vs 1160, means of two seeds; the 64x2 seeds alone differ by
+   0.13), and no gain over the earlier mixed-size 3-turn nets at 2 players (1.05-1.10).
+   Capacity is not the limit at these sizes.
 8. [x] **King-decision diagnostic.** The network swaps at ~99-100% of king decisions, even for a
    higher card, though it has seen both cards since PR #7. Find where the information is lost:
    the swap rate by card difference; linear probes for "the looked-at card is lower" on the
