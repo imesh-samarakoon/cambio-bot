@@ -27,7 +27,7 @@ from dataclasses import asdict, dataclass
 import torch
 from torch import nn
 
-from cambio.env.encode import GLOBAL_DIM, HIST_DIM, N_TOKENS, S_LOOK, S_OCC, S_PEND, S_SEL, SLOT_DIM
+from cambio.env.encode import GLOBAL_DIM, N_TOKENS, S_LOOK, S_OCC, S_PEND, S_SEL, SLOT_DIM, hist_dim
 from cambio.game import actions as A
 from cambio.game import cards
 
@@ -41,7 +41,9 @@ class NetConfig:
     dropout: float = 0.0
     skip_empty: bool = True  # only card positions attend; False: every slot of a present seat
     belief: bool = False  # belief heads (3.10): each card's class, each seat's total
-    history: bool = False  # slot tokens carry the public move history (3.11; encode HIST_DIM)
+    # slot tokens carry the public move history (3.11): false/0 none, true each seat's last 3
+    # turns (the original), an int that many (encode.hist_turns)
+    history: bool | int = False
     king_pointer: bool = False  # the king's swap also scored on its two cards' tokens (3.8)
 
 
@@ -50,7 +52,7 @@ class CambioNet(nn.Module):
         super().__init__()
         self.cfg = cfg = cfg or NetConfig()
         d = cfg.d_model
-        self.slot_in = nn.Linear(SLOT_DIM + (HIST_DIM if cfg.history else 0), d)
+        self.slot_in = nn.Linear(SLOT_DIM + hist_dim(cfg.history), d)
         self.glob_in = nn.Linear(GLOBAL_DIM, d)
         self.seat_emb = nn.Parameter(torch.randn(A.MAX_SEATS, 1, d) * 0.02)
         self.slot_emb = nn.Parameter(torch.randn(1, A.MAX_SLOTS, d) * 0.02)

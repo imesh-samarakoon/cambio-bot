@@ -7,11 +7,21 @@ import numpy as np
 import torch
 
 from cambio.agents.neural import NeuralAgent
-from cambio.env.encode import H_AGE, H_HOW, H_SEEN, HIST_DIM, SLOT_DIM, encode_batch
+from cambio.env.encode import (
+    H_AGE,
+    H_HOW,
+    H_SEEN,
+    HIST_DIM,
+    SLOT_DIM,
+    HistLayout,
+    encode_batch,
+    hist_dim,
+    hist_turns,
+)
 from cambio.env.runner import play
 from cambio.game import Game, load_rules
 from cambio.game import actions as A
-from cambio.game.engine import _HOW, _TF, HIST_TURNS, Phase
+from cambio.game.engine import _HOW, _TF, MAX_HIST_TURNS, Phase
 from cambio.nn.model import CambioNet, NetConfig, load
 
 RULES = load_rules("standard")
@@ -34,7 +44,7 @@ def _play_watching(seed, n=4, steps=400, check=None):
 def test_a_turn_joins_its_seats_recent_turns_newest_first():
     def check(g, a, ph, actor, cur, turns, hands, hfd):
         if g.turns != turns:
-            assert len(g.recent[cur]) == min(HIST_TURNS, len(g.recent[cur]))
+            assert len(g.recent[cur]) == min(MAX_HIST_TURNS, len(g.recent[cur]))
             last = g.recent[cur][0]
             assert last[_TF["deck"]] + last[_TF["discard"]] + last[_TF["call"]] == 1
             if last[_TF["call"]]:
@@ -171,3 +181,33 @@ def test_the_view_gives_seen_by_in_relative_seats():
         # p's own flags on its own cards are what it has seen there: its memory
         mine = {(0, s) for s, f in enumerate(v.slot_seen[0]) if f[0] and v.occupied[0][s]}
         assert mine == {k for k in v.memory if k[0] == 0}
+
+
+def test_a_net_reads_as_many_turns_as_its_config_says():
+    """history: 6 reads each seat's last 6 turns; true is the original 3, so older checkpoints
+    keep their layout. The columns after the turns are the same, shifted along."""
+    assert hist_turns(True) == 3 and hist_turns(False) == 0 and hist_turns(6) == 6
+    assert hist_dim(True) == HIST_DIM and hist_dim(0) == 0
+    g = _play_watching(7, n=2, steps=200)
+    v = g.view(g.actor, history=True)
+    assert max(len(r) for r in v.recent) > 3             # the game keeps more than 3
+    three = encode_batch([v], RULES.values, history=True)[0][0, :, SLOT_DIM:]
+    six = encode_batch([v], RULES.values, history=6)[0][0, :, SLOT_DIM:]
+    a, b = HistLayout(3), HistLayout(6)
+    assert six.shape[-1] == hist_dim(6) == b.dim
+    np.testing.assert_array_equal(six[:, : a.slam], three[:, : a.slam])     # turns 1-3
+    np.testing.assert_array_equal(six[:, b.slam:], three[:, a.slam:])       # the rest, shifted
+    rs = 0 if len(v.recent[0]) > 3 else 1
+    assert six[rs * A.MAX_SLOTS + v.occupied[rs].index(True), a.slam: b.slam].any()  # turn 4+
+    net = CambioNet(NetConfig(d_model=16, layers=1, heads=2, history=6))
+    agent = NeuralAgent(net, RULES.values, seed=0)
+    games = [Game(RULES, 2, seed=s) for s in range(3)]
+    play(games, [[agent] * 2 for _ in games])
+    assert all(g.over for g in games)
+
+
+def test_more_turns_than_the_game_keeps_is_refused():
+    import pytest
+
+    with pytest.raises(ValueError, match="turns"):
+        CambioNet(NetConfig(d_model=16, layers=1, heads=2, history=MAX_HIST_TURNS + 1))

@@ -27,7 +27,7 @@ make check                                        # lint + tests
 .venv/bin/cambio plot runs/my-run                  # learning curves (runs/my-run/curves.png)
 .venv/bin/cambio info runs/my-run/latest.pt        # the commit, rules and config that made it
 .venv/bin/cambio profile --checkpoint runs/my-run/latest.pt  # where a training iteration's time goes
-make sweep                                        # the scaling sweep in the background; make sweep-status / sweep-stop
+make sweep                                        # the scaling sweep in the background (SWEEP=<dir under configs/train>); make sweep-status / sweep-stop
 ```
 
 **Watching it learn.** Every run saves one self-play game at each of 10 evenly spaced generations

@@ -1,0 +1,21 @@
+# ROADMAP 3.7, second sweep: the base (belief heads, 6 turns of history, 1v1) at 128 x 4, seed 0.
+name: sweep-1v1-net128x4
+seed: 0
+rules: standard
+players: [2]            # 1v1 only (2026-12-26; 4 players only before)
+memory: [null]          # null = perfect recall; e.g. [5] caps every seat at 5 cards
+net: {d_model: 128, layers: 4, heads: 4, belief: true, history: 6}  # belief heads, 6 turns of move history
+iterations: 750             # the same for both nets, to compare them at equal data
+games_per_iter: 768
+workers: 6
+lr: 0.0003
+epochs: 2
+minibatch: 4096
+entropy: 0.01
+snapshot_every: 10
+league_frac: 0.25
+eval_every: 10
+eval_games: 120
+sample_games: 10        # self-play games saved for `cambio review`, evenly spaced
+sample_same_deal: false # true: every generation plays the same deal
+reward: margin          # win | rank | margin (ROADMAP 3.5); margin_temp 5
