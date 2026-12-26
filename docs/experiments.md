@@ -5,7 +5,7 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
-## 2026-12-26 · second scaling sweep: 1v1, 6 turns of history, 64x2 vs 128x4 on two seeds (ROADMAP 3.7), running
+## 2026-12-26 · second scaling sweep: 1v1, 6 turns of history, 64x2 vs 128x4 on two seeds (ROADMAP 3.7): no size effect at 1v1
 
 - **What changed (the user's call):** training and evaluation at 2 players only (was 4), and the
   move history reads each seat's last 6 turns (was 3). `net.history` is now a turn count:
@@ -15,7 +15,38 @@ config); `base` and `base-trial` predate it, and their commit is the one recorde
   iterations each (the same for both, so they compare at equal data), lr 3e-4, otherwise the
   base. `make sweep` trains them seed 0 first, scores each against careful at 2 players (4,000
   games), then the ladder and the keep check at 2 with the earlier references.
-- **Result:** to come.
+- **Run:** commit a597454, 08:31-11:22 (each run 35-50 min; 1v1 games are short, ~22
+  decisions).
+- **Result** (at 2 players; careful 4,000 games, ±0.02; ladder 1,000 games, ±12):
+
+  | net | seed | vs careful | ladder | belief acc | keep: 0 vs 3 left |
+  |---|---|---|---|---|---|
+  | 64x2 | 0 | 0.96 | 1123 | 14.1% | 61 vs 36% |
+  | 64x2 | 1 | 1.09 | 1196 | 14.0% | 59 vs 36% |
+  | 128x4 | 0 | 1.10 | 1183 | 12.8% | 70 vs 56% |
+  | 128x4 | 1 | 1.06 | 1160 | 13.6% | 69 vs 42% |
+  | *references at 2 players (64x2, 500 iterations, trained at 2-4 or 2-6, 3 turns)* | | | | | |
+  | reward-margin-768 (no belief, no history, 2-6) | 0 | 1.07 | 1161 | | |
+  | history-n24 (2-4) | 0 | 1.10 | 1170 | | |
+  | history-n24-s1 (2-4) | 1 | 1.05 | 1145 | | |
+  | belief-history-n24 (2-4) | 0 | 1.08 | 1163 | | |
+
+  careful itself rates 1153 on this ladder.
+- **What it means:**
+  - **No size effect at 1v1.** Means: 128x4 1.08 vs careful, 1172 on the ladder; 64x2 1.03,
+    1160. The two 64x2 seeds differ by 0.13 (73 ladder points), more than the gap between the
+    sizes; 64x2 seed 0 is the outlier. After seed 0 alone 128x4 looked clearly ahead: a second
+    seed was needed.
+  - **1v1-only training and 6 turns of history do not beat the earlier nets at 1v1.** The
+    references (64x2, 500 iterations, trained at mixed sizes with 3 turns or no history) score
+    1.05-1.10 at 2 players, the same as this sweep. Neither change has paid off yet in strength.
+  - **Beliefs do not improve with size at 1v1** (13-14% for both), unlike at 4 players (15.6%
+    to 17.5%). With one opponent there is less hidden information others have seen.
+  - **Every net counts cards** (keep check, standardized: it keeps a high card it could slam
+    less once its rank's copies are gone: +14 to +27 points); careful does not (81 vs 84%).
+  - **Where this leaves 3.7:** at 4 players strength flattened after 128x3; at 1v1 it is flat
+    from 64x2. Capacity is not the limit at these sizes and data budgets; the learning signal
+    (as in 3.6, 3.8, 3.10, 3.11) more likely is.
 
 ## 2026-12-26 · the trunk in batches of 1,024 rows (ROADMAP 2.11): the update 1.4-2.0x faster, the same function; on by default
 
