@@ -241,6 +241,29 @@ results a lot, but not what a fair player can reach.
     much of the luck). Rather than keeping only pairs won twice (the user's first idea): that
     discards most decisions and teaches what worked when lucky.
 
+**When the signal is the bottleneck** (the user's call, 2026-12-26). slam-open (everyone offered
+every slam) showed it plainly: early blind slams cost penalties, the policy learned to pass
+everywhere and never relearned slamming a card it knows (0.23 slams a game vs careful's 1.6;
+0.13-0.23 vs careful), and the value head's loss sits near a coin flip (~0.67), so every
+advantage is mostly noise. In order, after 3.17 says how much noise matters:
+
+20. **A privileged critic.** The value head is the baseline every advantage is measured
+    against; it sees only what the player sees, so its guess is close to a coin flip. During
+    training only, give it the true game too: every hidden card (`encode.truth`, already built
+    for the belief heads) as extra inputs to a critic of its own, while the policy still acts
+    on its own view (as in Suphx, OpenAI Five, AlphaStar). Nothing of it is used in play or
+    evaluation. Judged by the value loss (how much the baseline explains) and by strength
+    (careful, ladder) at the same iterations, on two seeds.
+21. **Rare decisions.** The decisions that matter most can be a small share of all decisions
+    (a slam on a known match among ~10 slam windows a game). Three fixes, each judged on
+    slam-open (does it learn to slam what it knows, and to slam blind when it pays?) and on
+    the standard game: (a) shaped rewards from the true game, potential-based so the best play
+    is unchanged (Ng et al. 1999): each decision credited with the change in its seat's true
+    expected standing, e.g. a card shed by a slam; (b) weighting decision types in the loss
+    by how rare they are (per-phase weights), so ten passes do not drown one slam; (c)
+    keeping exploration up where it collapses: a slower entropy decay or a per-phase entropy
+    bonus. Still the network learning from the game, not a rule.
+
 ## Phase 4: variations of optimal play
 
 1. **Memory-cap sweep.** Train at caps ∞, 8, 6, 5, 4, 3, 2 (`configs/train/memory5.yml` is the template); plot strength against cap; mixed tables (capped vs uncapped).
