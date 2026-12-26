@@ -103,6 +103,11 @@ def scaler_for(cfg: TrainConfig, device) -> torch.amp.GradScaler:
     return torch.amp.GradScaler(torch.device(device).type, enabled=cfg.precision == "fp16")
 
 
+def _rows(t: dict, idx, device) -> dict:
+    """Rows ``idx`` of every tensor in ``t``, on ``device`` (a no-op copy if already there)."""
+    return {k: v[idx].to(device, non_blocking=True) for k, v in t.items()}
+
+
 def _logp(model, t: dict, idx) -> torch.Tensor:
     logits, _ = model(t["slots"][idx], t["glob"][idx], t["mask"][idx], t["n"][idx])
     return torch.log_softmax(logits, -1).gather(1, t["action"][idx].unsqueeze(1)).squeeze(1)
@@ -173,7 +178,10 @@ def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device, lap=_nolap,
     played the games (the behaviour policy): with overlap those are one update older. The
     advantage is reweighted by pi_prox / pi_behav, truncated at ``cfg.max_is_weight``."""
     belief = getattr(model.cfg, "belief", False) and cfg.belief_coef > 0
-    t = {k: torch.as_tensor(batch[k]).to(device) for k in
+    # with micro_batch the batch stays in host memory and each piece goes to the device as it
+    # is used: a big batch (3,072 games: ~2.8 GB) does not fit beside the model on MPS
+    store = torch.device("cpu") if cfg.micro_batch else device
+    t = {k: torch.as_tensor(batch[k]).to(store) for k in
          ("slots", "glob", "mask", "n", "action", "logp", "adv", "shares")
          + (("cards", "totals") if belief else ())}
     adv = t["adv"]
@@ -187,7 +195,8 @@ def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device, lap=_nolap,
     if cfg.decoupled:
         with torch.no_grad(), autocast(cfg, device):
             step = cfg.micro_batch or cfg.minibatch
-            prox = torch.cat([_logp(model, t, slice(i, i + step)) for i in range(0, m, step)])
+            prox = torch.cat([_logp(model, _rows(t, slice(i, i + step), device), slice(None))
+                              .to(store) for i in range(0, m, step)])
             stats["lag_kl"] = (t["logp"] - prox).mean().item()
             t["adv"] = t["adv"] * torch.exp(prox - t["logp"]).clamp(max=cfg.max_is_weight)
             t["logp"] = prox
@@ -196,7 +205,7 @@ def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device, lap=_nolap,
     piece = cfg.micro_batch or cfg.minibatch
     model.train()
     for _ in range(cfg.epochs):
-        perm = torch.randperm(m, device=device)
+        perm = torch.randperm(m, device=store)
         for start in range(0, m, cfg.minibatch):
             idx = perm[start : start + cfg.minibatch]
             opt.zero_grad(set_to_none=True)
@@ -212,7 +221,7 @@ def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device, lap=_nolap,
                     own = ((len(part),) + _belief_counts(t, part)) if belief else (len(part), 1, 1)
                     w = tuple(o / max(a, 1) for o, a in zip(own, whole, strict=True))
                 with autocast(cfg, device):
-                    loss, parts = _loss(model, t, part, cfg, belief, w)
+                    loss, parts = _loss(model, _rows(t, part, device), slice(None), cfg, belief, w)
                 lap("forward + loss")
                 scaler.scale(loss).backward()
                 lap("backward")
@@ -336,6 +345,8 @@ def train(cfg: TrainConfig, resume: str | None = None, init: str | None = None) 
                 group["lr"] = now["lr"]
             stats = ppo_update(model, opt, batch, replace(cfg, entropy=now["entropy"]), device,
                                scaler=scaler)
+            if device.type == "mps":   # hand cached blocks back: the next batch is as large
+                torch.mps.empty_cache()
             if eparts:
                 for group in exploiter_opt.param_groups:
                     group["lr"] = now["lr"]
