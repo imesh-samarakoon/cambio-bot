@@ -61,3 +61,13 @@ def test_info_prints_the_stamp(tmp_path, capsys):
 def test_sample_games_record_the_commit():
     rec = record_game([make_agent("heuristic", RULES)] * 2, RULES, 2, 0)
     assert rec["commit"] == git_commit()
+
+
+def test_a_rule_added_later_counts_as_its_default_for_older_checkpoints():
+    from cambio.stamp import mismatches, rules_to_dict, stamp
+
+    s = stamp(RULES)
+    old = {k: v for k, v in rules_to_dict(RULES).items() if k != "snap_owner_first"}
+    s["rules"], s["rules_hash"] = old, "0" * 12
+    assert mismatches(s, RULES) == []
+    assert "snap_owner_first" in mismatches(s, RULES.with_(snap_owner_first=True))[0]
