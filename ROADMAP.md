@@ -60,6 +60,23 @@ Take these up when rollouts are the bottleneck again, e.g. with decision-time se
 Note: a full-screen app in the foreground slowed rollouts 15x (macOS moves background work to
 the efficiency cores); train with the machine otherwise idle, or measure under the same load.
 
+**Speed at scale** (the user's request, 2026-12-26; measured after the 3.7 sweep): at 256x4 the
+PPO update is ~99% of an iteration (41 s), and 2.2's no-gain findings were made at 64x2, which
+was overhead-bound. Measure again at scale, then:
+
+7. [x] **Profile at scale.** `cambio profile` also gives the share of the trunk's tokens that
+   are padding and one encoder layer timed in parts (attention block, attention core,
+   feed-forward), and `--variants` times the update under other learner options. At 256x4:
+   30% of the trunk's tokens are padding; backward is 78% of the update.
+8. [x] **Fused attention.** Training already calls `scaled_dot_product_attention`; at 256x4 the
+   attention core is 11% of a layer (the rest of the attention block is its projections,
+   the same matrix products as the feed-forward). A custom kernel could save part of 11%: not
+   built.
+9. **`torch.compile`** of the learner's trunk (`compile`).
+10. **Half precision** in the update (`precision`: fp16 with a loss scaler, bf16).
+11. **Length buckets**: the trunk runs on groups of rows by length (`buckets`), less padding,
+   the same function. Not in the original request; added for the padding 2.7 found.
+
 ## Phase 3: learning quality
 
 1. [x] **PPO tuning**, judged on the ladder and the careful field: entropy and learning-rate
