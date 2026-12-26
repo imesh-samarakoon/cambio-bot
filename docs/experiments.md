@@ -12,6 +12,11 @@ config); `base` and `base-trial` predate it, and their commit is the one recorde
   3,072 games per iteration and a 16,384 minibatch (both 4x), so the optimizer takes as many
   steps as before, each averaged over four times the samples; lr 3e-4, 750 iterations, seed 0.
   Compared with the 1v1 sweep's 64x2 (careful 0.96 / 1.09; duplicate 0.98 / 1.09).
+- **First attempt** (commit 0396c1b) ran out of GPU memory at iteration ~121: 16,384 rows in one
+  forward and backward pass do not fit the M1 Pro's 16 GB beside six rollout workers
+  (iterations had slowed to 37 s as it swapped). `micro_batch: 4096` (new) computes each
+  minibatch's gradient in pieces of 4,096 rows and takes one optimizer step: the same update
+  (`test_micro_batches_take_the_same_step`). Restarted from scratch.
 - **Result:** to come.
 
 ## 2026-12-26 · slamming open to everyone (the `slam-open` preset): 64x2, 750 iterations, queued

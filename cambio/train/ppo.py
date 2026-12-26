@@ -128,6 +128,40 @@ def belief_loss(pred, t: dict, idx):
     return card_loss, card_acc, total_loss
 
 
+def _belief_counts(t: dict, idx) -> tuple[int, int]:
+    """How many terms belief_loss averages over rows ``idx``: (hidden card positions, seats)."""
+    unknown = t["slots"][idx][..., S_CLS + cards.N_CLASSES] > 0
+    return int(((t["cards"][idx] >= 0) & unknown).sum()), int(t["n"][idx].sum())
+
+
+def _loss(model, t: dict, idx, cfg: TrainConfig, belief: bool, w=(1.0, 1.0, 1.0)):
+    """The PPO loss over rows ``idx`` -> (loss, its parts as tensors). Each part is a mean over
+    the rows, or for the belief heads over their hidden cards and seats; ``w`` weights those
+    three kinds of mean by this piece's share of the minibatch's terms, so the pieces' losses
+    add up to the minibatch's."""
+    out = model(t["slots"][idx], t["glob"][idx], t["mask"][idx], t["n"][idx],
+                return_belief=belief)
+    logits, vlogits = out[0], out[1]
+    logp_all = torch.log_softmax(logits, -1)
+    logp = logp_all.gather(1, t["action"][idx].unsqueeze(1)).squeeze(1)
+    ratio = torch.exp(logp - t["logp"][idx])
+    a = t["adv"][idx]
+    pi_loss = -torch.min(ratio * a, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * a).mean()
+    probs = logp_all.exp()
+    entropy = -(probs * logp_all.clamp(min=-30)).sum(-1).mean()
+    v_loss = -(t["shares"][idx] * torch.log_softmax(vlogits, -1).clamp(min=-30)).sum(-1).mean()
+    loss = w[0] * (pi_loss + cfg.value_coef * v_loss - cfg.entropy * entropy)
+    parts = {"pi_loss": (pi_loss, w[0]), "v_loss": (v_loss, w[0]), "entropy": (entropy, w[0]),
+             "kl": ((t["logp"][idx] - logp).detach().mean(), w[0]),
+             "clipfrac": (((ratio - 1).abs() > cfg.clip).float().mean(), w[0])}
+    if belief:
+        card_loss, card_acc, total_loss = belief_loss(out[2], t, idx)
+        loss = loss + cfg.belief_coef * (w[1] * card_loss + w[2] * total_loss)
+        parts.update(card_loss=(card_loss, w[1]), card_acc=(card_acc, w[1]),
+                     total_loss=(total_loss, w[2]))
+    return loss, parts
+
+
 def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device, lap=_nolap,
                scaler: torch.amp.GradScaler | None = None) -> dict:
     """Clipped PPO over ``batch``. ``lap(section)`` is called as each section of a minibatch ends
@@ -152,56 +186,45 @@ def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device, lap=_nolap,
     lap("to device")
     if cfg.decoupled:
         with torch.no_grad(), autocast(cfg, device):
-            prox = torch.cat([_logp(model, t, slice(i, i + cfg.minibatch))
-                              for i in range(0, m, cfg.minibatch)])
+            step = cfg.micro_batch or cfg.minibatch
+            prox = torch.cat([_logp(model, t, slice(i, i + step)) for i in range(0, m, step)])
             stats["lag_kl"] = (t["logp"] - prox).mean().item()
             t["adv"] = t["adv"] * torch.exp(prox - t["logp"]).clamp(max=cfg.max_is_weight)
             t["logp"] = prox
         lap("proximal policy")
     steps = 0
+    piece = cfg.micro_batch or cfg.minibatch
     model.train()
     for _ in range(cfg.epochs):
         perm = torch.randperm(m, device=device)
         for start in range(0, m, cfg.minibatch):
             idx = perm[start : start + cfg.minibatch]
-            with autocast(cfg, device):
-                out = model(t["slots"][idx], t["glob"][idx], t["mask"][idx], t["n"][idx],
-                            return_belief=belief)
-                logits, vlogits = out[0], out[1]
-                logp_all = torch.log_softmax(logits, -1)
-                logp = logp_all.gather(1, t["action"][idx].unsqueeze(1)).squeeze(1)
-                ratio = torch.exp(logp - t["logp"][idx])
-                a = t["adv"][idx]
-                pi_loss = -torch.min(ratio * a,
-                                     ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * a).mean()
-                probs = logp_all.exp()
-                entropy = -(probs * logp_all.clamp(min=-30)).sum(-1).mean()
-                v_loss = -(t["shares"][idx] * torch.log_softmax(vlogits, -1).clamp(min=-30)
-                           ).sum(-1).mean()
-                loss = pi_loss + cfg.value_coef * v_loss - cfg.entropy * entropy
-                if belief:
-                    card_loss, card_acc, total_loss = belief_loss(out[2], t, idx)
-                    loss = loss + cfg.belief_coef * (card_loss + total_loss)
-            lap("forward + loss")
             opt.zero_grad(set_to_none=True)
-            scaler.scale(loss).backward()
-            lap("backward")
+            # one optimizer step over the minibatch, its gradient summed over pieces of at most
+            # ``micro_batch`` rows (each piece's means weighted by its share of the terms):
+            # the same step in less memory
+            pieces = idx.split(piece)
+            whole = ((len(idx),) + _belief_counts(t, idx)) if belief else (len(idx), 1, 1)
+            for part in pieces:
+                if len(pieces) == 1:
+                    w = (1.0, 1.0, 1.0)
+                else:
+                    own = ((len(part),) + _belief_counts(t, part)) if belief else (len(part), 1, 1)
+                    w = tuple(o / max(a, 1) for o, a in zip(own, whole, strict=True))
+                with autocast(cfg, device):
+                    loss, parts = _loss(model, t, part, cfg, belief, w)
+                lap("forward + loss")
+                scaler.scale(loss).backward()
+                lap("backward")
+                with torch.no_grad():
+                    for k, (v, wk) in parts.items():
+                        stats[k] += wk * v.item()
+                lap("stats (.item)")
             scaler.unscale_(opt)
             torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.max_grad_norm)
             scaler.step(opt)
             scaler.update()
             lap("clip + optimizer step")
-            with torch.no_grad():
-                stats["pi_loss"] += pi_loss.item()
-                stats["v_loss"] += v_loss.item()
-                stats["entropy"] += entropy.item()
-                stats["kl"] += (t["logp"][idx] - logp).mean().item()
-                stats["clipfrac"] += ((ratio - 1).abs() > cfg.clip).float().mean().item()
-                if belief:
-                    stats["card_loss"] += card_loss.item()
-                    stats["card_acc"] += card_acc.item()
-                    stats["total_loss"] += total_loss.item()
-            lap("stats (.item)")
             steps += 1
     model.eval()
     out = {k: v / max(steps, 1) for k, v in stats.items() if k != "lag_kl"}

@@ -11,6 +11,7 @@ workers: 6
 lr: 0.0003
 epochs: 2
 minibatch: 16384            # 4x: the same optimizer steps per iteration
+micro_batch: 4096           # computed in pieces of 4,096 rows (16,384 at once ran out of memory)
 entropy: 0.01
 snapshot_every: 10
 league_frac: 0.25
