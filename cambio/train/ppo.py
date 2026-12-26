@@ -78,9 +78,11 @@ def _nolap(key: str) -> None:
 
 
 def prepare(model, cfg: TrainConfig):
-    """The learner as ``cfg`` runs it: with ``compile``, its trunk compiled in place (the
-    trunk is where the arithmetic is; packing to the longest row makes its length vary, hence
-    ``dynamic``). The weights and the checkpoint keys are unchanged."""
+    """The learner as ``cfg`` runs it: its trunk run in ``buckets`` groups of rows by length;
+    with ``compile``, the trunk compiled in place (the trunk is where the arithmetic is; packing
+    makes its length vary, hence ``dynamic``). The weights and the checkpoint keys are
+    unchanged."""
+    model.buckets = cfg.buckets
     if cfg.compile:
         model.trunk.compile(dynamic=True)
     return model

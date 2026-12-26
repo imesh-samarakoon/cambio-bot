@@ -72,6 +72,7 @@ class CambioNet(nn.Module):
         seat_of_token = torch.arange(N_TOKENS) // A.MAX_SLOTS
         self.register_buffer("seat_of_token", seat_of_token, persistent=False)
         self.pack = True  # skip_empty: drop masked positions (False: mask them in place; tests)
+        self.buckets = 1  # the trunk runs on this many groups of rows, by length (``_trunk``)
 
     def skipped(self, slots, n_players):
         """[B, N_TOKENS] True where a position does not attend: an absent seat, and with
@@ -81,6 +82,23 @@ class CambioNet(nn.Module):
             card = slots[..., [S_OCC, S_SEL, S_LOOK, S_PEND]].amax(-1) > 0
             skip = skip | ~card
         return skip
+
+    def _trunk(self, x, pad):
+        """The trunk over [B, T, d] with its padding mask. With ``buckets`` > 1 the rows are
+        sorted by length and split into that many groups of equal size, each cut to its own
+        longest row: a row attends only within itself, so this is the same function with less
+        padding. Positions past a group's longest row come back as zeros: padding, whose
+        outputs are never read (the policy masks them, the belief loss skips them)."""
+        if self.buckets <= 1 or x.shape[0] < 2 * self.buckets:
+            return self.trunk(x, src_key_padding_mask=pad)
+        lengths = (~pad).sum(1)
+        rows = torch.argsort(lengths, stable=True)
+        groups = rows.tensor_split(self.buckets)
+        longest = [int(n) for n in torch.stack([lengths[g].max() for g in groups]).tolist()]
+        t = x.shape[1]
+        out = [nn.functional.pad(self.trunk(x[g, :n], src_key_padding_mask=pad[g, :n]),
+                                 (0, 0, 0, t - n)) for g, n in zip(groups, longest, strict=True)]
+        return torch.cat(out)[torch.argsort(rows)]
 
     def forward(self, slots, glob, mask, n_players, return_hidden: bool = False,
                 return_belief: bool = False):
@@ -104,7 +122,7 @@ class CambioNet(nn.Module):
                 king = king.gather(1, order.unsqueeze(-1).expand(-1, -1, 2))
         x = torch.cat([self.glob_in(glob).unsqueeze(1), tokens], dim=1)
         pad = torch.cat([torch.zeros(b, 1, dtype=torch.bool, device=x.device), skip], dim=1)
-        h = self.norm(self.trunk(x, src_key_padding_mask=pad))
+        h = self.norm(self._trunk(x, pad))
         g = h[:, 0]
         slot_logits = self.slot_head(h[:, 1:]).squeeze(-1)
         if order is not None:  # back to every position; the skipped ones are never legal

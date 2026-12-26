@@ -10,6 +10,8 @@ import numpy as np
 import pytest
 import torch
 
+from cambio.env.encode import S_CLS
+from cambio.game import cards
 from cambio.nn.model import CambioNet, NetConfig
 from cambio.train import profile as P
 from cambio.train.config import TrainConfig, load_config
@@ -90,10 +92,37 @@ def test_masks_stay_float32_under_autocast():
     assert torch.isfinite(logits).all() and (logits[~t["mask"]] == -1e9).all()
 
 
+def test_buckets_are_the_same_network():
+    """Rows run in groups by length: the outputs that are ever read, and every gradient, are
+    the unbucketed network's."""
+    cfg, model, batch = _setup()
+    t = {k: torch.as_tensor(batch[k]) for k in ("slots", "glob", "mask", "n", "cards")}
+    lengths = (~model.skipped(t["slots"], t["n"])).sum(1)
+    assert lengths.min() < lengths.max()          # rows of different lengths, so groups differ
+    known = t["slots"][..., S_CLS + cards.N_CLASSES] == 0   # belief targets: unknown cards
+    got = []
+    for buckets in (1, 3):
+        m = CambioNet(cfg.net)
+        m.load_state_dict(model.state_dict())
+        prepare(m.train(), replace(cfg, buckets=buckets))
+        logits, values, (card, totals) = m(t["slots"], t["glob"], t["mask"], t["n"],
+                                           return_belief=True)
+        read = (t["cards"] >= 0) & ~known
+        loss = (logits[t["mask"]].sum() + values.sum() + card[read].sum() + totals.sum())
+        loss.backward()
+        got.append((logits[t["mask"]], values, card[read], totals,
+                    {k: p.grad.clone() for k, p in m.named_parameters()}))
+    for a, b in zip(got[0][:4], got[1][:4], strict=True):
+        torch.testing.assert_close(a, b, rtol=1e-5, atol=1e-5)
+    for k in got[0][4]:   # sums over thousands of rows, added in another order: rounding
+        torch.testing.assert_close(got[0][4][k], got[1][4][k], rtol=1e-4, atol=1e-4)
+
+
 def test_variants_parse():
     assert P.variant("") == {}
     assert P.variant("precision=fp16, compile=true") == {"precision": "fp16", "compile": True}
-    for bad in ("precision=fp8", "compile=yes", "lr=1"):
+    assert P.variant("buckets=4") == {"buckets": 4}
+    for bad in ("precision=fp8", "compile=yes", "lr=1", "buckets=0"):
         with pytest.raises(ValueError):
             P.variant(bad)
 

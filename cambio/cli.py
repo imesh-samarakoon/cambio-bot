@@ -426,7 +426,7 @@ def main(argv=None):
     pr.add_argument("--no-eval", action="store_true", help="skip the evaluation")
     pr.add_argument("--json", help="also write the raw numbers here")
     pr.add_argument("--variants", help="learner options to compare, ';' between variants, e.g. "
-                    "'precision=fp32;precision=fp16;compile=true;compile=true,precision=fp16' "
+                    "'precision=fp32;precision=fp16;compile=true;buckets=4' "
                     "(an empty one is the config as it is)")
     pr.set_defaults(fn=cmd_profile)
 

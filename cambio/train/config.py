@@ -85,9 +85,11 @@ class TrainConfig:
     device: str = "auto"  # auto: mps if available, else cuda, else cpu
     # the learner's arithmetic (ROADMAP Phase 2, speed at scale); the workers always play in
     # float32. precision: fp32 | fp16 | bf16, autocast in the update (fp16 with a loss scaler);
-    # compile: torch.compile the learner's trunk (in place: checkpoints are unchanged)
+    # compile: torch.compile the learner's trunk (in place: checkpoints are unchanged);
+    # buckets: the trunk runs on this many groups of rows by length, less padding, same function
     precision: str = "fp32"
     compile: bool = False
+    buckets: int = 1
     out_dir: str = "runs"
 
     @property
@@ -121,4 +123,6 @@ def load_config(path: str | Path | None = None, **overrides) -> TrainConfig:
         raise ValueError(f"unknown reward {cfg.reward!r}: win | rank | margin")
     if cfg.precision not in PRECISIONS:
         raise ValueError(f"unknown precision {cfg.precision!r}: {' | '.join(PRECISIONS)}")
+    if cfg.buckets < 1:
+        raise ValueError(f"buckets must be at least 1, not {cfg.buckets}")
     return cfg
