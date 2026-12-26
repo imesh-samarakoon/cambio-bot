@@ -23,6 +23,7 @@ allow_draw_discard: false  # you always draw from the deck
 snap: true
 snap_match: rank
 snap_others: false
+snap_owner_first: false
 snap_chain: false
 snap_prompt: known
 wrong_snap_penalty: 1

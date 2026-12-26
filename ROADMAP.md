@@ -213,7 +213,7 @@ results a lot, but not what a fair player can reach.
 1. **Memory-cap sweep.** Train at caps ∞, 8, 6, 5, 4, 3, 2 (`configs/train/memory5.yml` is the template); plot strength against cap; mixed tables (capped vs uncapped).
 2. **What a capped agent keeps.** From FORGET decisions: own vs opponent cards, high vs low cards, by game phase and table size.
 3. **Card counting on/off** (`discard_counts`): how much the discard pile's contents are worth.
-4. **Rule variants.** `snap_others`, `lock_caller`, `snap_match: value`, mandatory powers: how strategy and game length change. Cross-play: a model trained on one variant playing another.
+4. **Rule variants.** `snap_others` (first: the `slam` preset, owner first, 2026-12-26; see docs/experiments.md), `lock_caller`, `snap_match: value`, mandatory powers: how strategy and game length change. Cross-play: a model trained on one variant playing another.
 
 ## Phase 5: understanding the players
 

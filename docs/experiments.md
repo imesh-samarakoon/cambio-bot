@@ -5,6 +5,22 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-26 · slamming others' cards, owner first (the `slam` preset): 64x2, 750 iterations, running
+
+- **Rules (the user's variant):** you may slam an opponent's card of the discard's rank; if
+  right, it is discarded and you give them one of your cards (your choice). When several players
+  could slam, one who knows a matching card of their own goes first; otherwise (only
+  non-owners know) who goes first is random. Everything else standard. `rules: slam`
+  (`cambio/game/presets/slam.yml`: `snap_others`, `snap_owner_first`); the standard game is
+  unchanged (`test_owner_first_leaves_the_standard_game_unchanged`).
+- **Why:** it rewards tracking cards the opponent has lost track of, so there may be more skill
+  above careful to find (the luck question, 3.15-3.18).
+- **Config:** `configs/train/slam/net64x2.yml`: the 1v1 base at 64x2, 750 iterations (as the
+  1v1 sweep's 64x2). Scored under the slam rules: against careful (4,000 games), `cambio
+  duplicate`, and the ladder's spread from random to the best; compared with the standard
+  64x2 (careful 0.96 / 1.09, kappa 0.04-0.06).
+- **Result:** to come.
+
 ## 2026-12-26 · duplicate deals (ROADMAP 3.15): at 1v1 the deal decides little; the luck is in the draws
 
 - **Question (the user's):** is Cambio too luck-dependent for bigger nets to help (3.7)?
