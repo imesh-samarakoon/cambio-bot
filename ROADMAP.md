@@ -133,6 +133,19 @@ the efficiency cores); train with the machine otherwise idle, or measure under t
     only did not help at 2-4 (one PR for 3.10-3.12: shared code). Then (2026-12-25, the user's
     call): belief and history on in base.yml, to be used by the larger nets of 3.7, and
     training and evaluation at 4 players only.
+13. **Held-out belief eval.** The belief acc in training logs is top-1 on the training minibatches,
+    averaged over every epoch: it scores "probably low, unsure which" as wrong, and the samples
+    are not held out. Measure the card head on fresh games instead: log-loss, top-1 against the
+    most-common-class baseline, and calibration (when it says 30%, is it right ~30% of the
+    time?), by game phase; and the totals head's error. Only positions the player does not
+    know count, as in training. Run on the 3.7 nets, so the scaling write-up can say whether
+    bigger nets hold better beliefs, not just better top-1 guesses.
+14. **Distributional totals head.** The totals head is trained with squared error, so it learns
+    only the expected total: a sure 14 and a coin flip between 4 and 24 look the same, and that
+    difference is the whole of a Cambio call. Predict a distribution over each seat's total
+    instead (binned, as the value head does with `shares`, or a mean and variance), judged with
+    13's eval and on strength (careful, the ladder). Still a learned prediction of the true game,
+    not a rule. Worth trying if 3.7 shows bigger nets making more use of the beliefs.
 
 ## Phase 4: variations of optimal play
 
