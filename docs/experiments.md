@@ -5,6 +5,38 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-26 · where the update's time goes at 256x4 (ROADMAP 2.7-2.8): 30% padding, attention core 11% of a layer; no fused-attention work
+
+- **Commit:** this PR. **Command:** `cambio profile --config configs/train/sweep/<net>.yml
+  --checkpoint runs/sweep-<net>/latest.pt --devices mps --iterations 2 --no-eval` on each
+  sweep net (M1 Pro, machine idle).
+- **The update** (one iteration's PPO update, 2 epochs at minibatch 4,096, fp32):
+
+  | net | update | per minibatch | rollouts (hidden behind it) |
+  |---|---|---|---|
+  | 64x2 | 4.0 s | 200 ms | 2.0 s |
+  | 128x3 | 10.1 s | 419 ms | 3.0 s |
+  | 256x4 | 32.6 s | 1,482 ms | 5.6 s |
+
+  At 256x4: backward 78%, forward and loss 15%, the proximal policy's forward pass 7%. (During
+  the sweep an update took ~41 s: the profile's numbers are an idle machine's.)
+- **Padding:** a row has 11.7-12.4 tokens on average (the global token included) and every
+  minibatch is packed to its longest row, 17-18: **30-31% of the trunk's tokens are padding**,
+  at every size.
+- **One encoder layer**, forward + backward, 4,096 rows x 17 tokens:
+
+  | net | attention block | of which the attention core | feed-forward block |
+  |---|---|---|---|
+  | 64x2 | 46 ms (70%) | 25 ms (38%) | 19 ms (30%) |
+  | 128x3 | 67 ms (60%) | 19 ms (17%) | 44 ms (40%) |
+  | 256x4 | 186 ms (57%) | 37 ms (11%) | 140 ms (43%) |
+
+- **Reading:** the attention core (`scaled_dot_product_attention`, already what training
+  calls) shrinks as a share as the net grows; at 256x4 the attention block's cost is its four
+  projections, as much arithmetic as the feed-forward and timed about the same. A fused
+  attention kernel could save part of 11% at the size where time matters, so it is not built
+  (2.8). The padding is the larger target: 2.11.
+
 ## 2026-12-26 · scaling sweep (ROADMAP 3.7): 128x3 beats 64x2 by about the seed spread, 256x4 adds nothing; beliefs improve with size, strength does not follow
 
 - **Configs:** `configs/train/sweep/net{64x2,128x3,256x4}.yml`: the base as of 2026-12-25

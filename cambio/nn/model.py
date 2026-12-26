@@ -73,6 +73,15 @@ class CambioNet(nn.Module):
         self.register_buffer("seat_of_token", seat_of_token, persistent=False)
         self.pack = True  # skip_empty: drop masked positions (False: mask them in place; tests)
 
+    def skipped(self, slots, n_players):
+        """[B, N_TOKENS] True where a position does not attend: an absent seat, and with
+        ``skip_empty`` a slot with no card (nor a selection, look or pending card on it)."""
+        skip = self.seat_of_token.unsqueeze(0) >= n_players.unsqueeze(1)
+        if self.cfg.skip_empty:
+            card = slots[..., [S_OCC, S_SEL, S_LOOK, S_PEND]].amax(-1) > 0
+            skip = skip | ~card
+        return skip
+
     def forward(self, slots, glob, mask, n_players, return_hidden: bool = False,
                 return_belief: bool = False):
         """-> (masked policy logits [B, N_ACTIONS], value logits [B, MAX_SEATS] masked).
@@ -82,10 +91,7 @@ class CambioNet(nn.Module):
         b = slots.shape[0]
         pos = (self.seat_emb + self.slot_emb).reshape(1, N_TOKENS, -1)
         tokens = self.slot_in(slots) + pos
-        skip = self.seat_of_token.unsqueeze(0) >= n_players.unsqueeze(1)  # [B, N_TOKENS]
-        if self.cfg.skip_empty:
-            card = slots[..., [S_OCC, S_SEL, S_LOOK, S_PEND]].amax(-1) > 0
-            skip = skip | ~card
+        skip = self.skipped(slots, n_players)                                # [B, N_TOKENS]
         king = slots[..., [S_SEL, S_LOOK]] if self.cfg.king_pointer else None  # [B, N, 2]
         order = None
         if self.cfg.skip_empty and self.pack:

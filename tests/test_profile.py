@@ -94,6 +94,45 @@ def test_worker_and_eval_profiles_account_for_their_time():
 
 
 @pytest.mark.slow
+def test_layer_parts_are_the_layer():
+    """profile_layer times the model's own layer in two halves: run in turn, they are it."""
+    torch.manual_seed(0)
+    model = CambioNet(NetConfig(d_model=16, layers=1, heads=2)).train()
+    layer = model.trunk.layers[0]
+    x = torch.randn(5, 7, 16)
+    pad = torch.arange(7).unsqueeze(0) >= torch.tensor([7, 3, 1, 5, 2]).unsqueeze(1)
+    both = P.feed_forward_block(layer, P.attention_block(layer, x, pad))
+    whole = model.trunk(x, src_key_padding_mask=pad)
+    keep = ~pad
+    assert torch.allclose(both[keep], whole[keep], atol=1e-6)
+
+
+def test_padding_counts_the_tokens_the_trunk_packs():
+    cfg = TrainConfig(name="t", **TINY)
+    torch.manual_seed(0)
+    model = CambioNet(cfg.net).eval()
+    batch = _batch(cfg, model)
+    whole = P.padding(model, batch, minibatch=len(batch["n"]))     # one minibatch: all rows
+    kept = ~model.skipped(torch.as_tensor(batch["slots"]), torch.as_tensor(batch["n"]))
+    lengths = kept.sum(1) + 1
+    assert whole["max_length"] == whole["mean_longest"] == int(lengths.max())
+    assert whole["padding_share"] == pytest.approx(1 - lengths.float().mean().item()
+                                                   / int(lengths.max()))
+    small = P.padding(model, batch, minibatch=16)
+    assert whole["mean_length"] == small["mean_length"]
+    assert small["mean_longest"] <= whole["mean_longest"]
+    assert 0 <= small["padding_share"] <= whole["padding_share"] + 1e-9
+
+
+def test_layer_profile_runs():
+    cfg = TrainConfig(name="t", **TINY)
+    torch.manual_seed(0)
+    model = CambioNet(cfg.net).eval()
+    out = P.profile_layer(model, _batch(cfg, model), "cpu", minibatch=32, repeats=1)
+    assert set(out["sections"]) == {"attention block", "attention core", "feed-forward block"}
+    assert all(v > 0 for v in out["sections"].values())
+
+
 def test_profile_command(tmp_path, capsys):
     cfg = tmp_path / "tiny.yml"
     cfg.write_text("players: [2, 3]\nnet: {d_model: 16, layers: 1, heads: 2}\n"
@@ -103,6 +142,7 @@ def test_profile_command(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "rollouts, 2 worker processes" in out and "minibatch     32" in out
     assert "in-training evaluation" in out and (tmp_path / "p.json").exists()
+    assert "of the trunk's tokens are padding" in out and "feed-forward block" in out
 
 
 def test_schedules_decay_linearly_to_their_final_value():
