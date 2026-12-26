@@ -180,6 +180,34 @@ was overhead-bound. Measure again at scale, then:
     13's eval and on strength (careful, the ladder). Still a learned prediction of the true game,
     not a rule. Worth trying if 3.7 shows bigger nets making more use of the beliefs.
 
+**Is Cambio too luck-dependent?** (the user's question, 2026-12-26, after 3.7 found no size
+effect). Two readings, with different fixes: a low ceiling (little skill left to find above
+careful), or a noisy signal (the skill is there, but each result is mostly luck, so PPO can
+barely see what a decision is worth). 3.9's cheater (1.48 vs careful) shows information moves
+results a lot, but not what a fair player can reach.
+
+15. [x] **Duplicate deals.** Play every deal with the candidate in every seat (same hands, same
+    deck order; seat 0 moves first): how often the same seat wins every rotation, against
+    chance (`deal_kappa`: 0 the deal does not matter, 1 it decides), and a duplicate win rate
+    whose error comes from the spread of per-deal means. `cambio duplicate`. At 1v1, the 1v1
+    nets vs careful: kappa 0.04-0.06, so the deal decides little; the duplicate eval needs
+    only ~1.2x fewer games, not worth switching to. The luck that is left is in the draws,
+    which a duplicate cannot hold fixed: once play differs, who draws which deck card shifts.
+16. **A fair ceiling.** A slow search at play time, from what the player knows only: sample the
+    hidden cards consistent with its view (determinization), play each sample out many times
+    with careful (or the net) for every seat, take the move with the best mean result. No
+    training. If even that is ~1.1 vs careful, the fair ceiling is low (luck); at 1.3 or more,
+    the skill is there and training is not reaching it. 3.6's search covered kings only.
+17. **Duplicate draws.** Hold the draws fixed too: each seat draws from its own stream of the
+    shuffled deck (the k-th card a seat draws is the same in every rotation), so a duplicate
+    pair differs only in decisions. How much of the luck the draws carry (kappa again); a
+    variant of the game for measurement only (counting still sees one deck), checked against
+    the real game's win rates.
+18. **Training with less luck.** If 16 finds headroom: score each decision against the same
+    deal (and, with 17, the same draws) played with the seats swapped, so most of the luck
+    cancels out of the advantage; or far bigger batches. If strength rises, the noisy signal
+    was the limit.
+
 ## Phase 4: variations of optimal play
 
 1. **Memory-cap sweep.** Train at caps ∞, 8, 6, 5, 4, 3, 2 (`configs/train/memory5.yml` is the template); plot strength against cap; mixed tables (capped vs uncapped).

@@ -83,6 +83,19 @@ def cmd_eval(args):
     print(res.table())
 
 
+def cmd_duplicate(args):
+    from cambio.eval.duplicate import duplicate
+
+    rules = _rules(args)
+    cand = make_agent(args.candidate, rules, 1)
+    opp = make_agent(args.opponent, rules, 2)
+    sizes = [int(x) for x in args.sizes.split(",")]
+    res = duplicate(cand, opp, rules, sizes=sizes, deals=args.deals,
+                    memory=_mem(args.memory), opp_memory=_mem(args.opp_memory))
+    print(f"{args.candidate} vs {args.opponent}, every deal with the candidate in every seat")
+    print(res.table())
+
+
 def cmd_keep(args):
     from cambio.eval.behaviour import format_keep, keep_check
 
@@ -367,6 +380,16 @@ def main(argv=None):
     e.add_argument("--memory", default=None)
     e.add_argument("--opp-memory", default=None)
     e.set_defaults(fn=cmd_eval)
+
+    du = sub.add_parser("duplicate", help="duplicate deals: how much the deal decides; a "
+                        "sharper eval (each deal with the candidate in every seat)")
+    du.add_argument("candidate")
+    du.add_argument("opponent")
+    du.add_argument("--deals", type=int, default=1000, help="per table size (n games each)")
+    du.add_argument("--sizes", default=SIZES)
+    du.add_argument("--memory", default=None)
+    du.add_argument("--opp-memory", default=None)
+    du.set_defaults(fn=cmd_duplicate)
 
     kp = sub.add_parser("keep", help="behaviour check: does it keep a card it could slam later?")
     kp.add_argument("agents", nargs="+")

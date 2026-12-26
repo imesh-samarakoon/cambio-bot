@@ -91,6 +91,8 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
 - `agents/specs.py`: `make_agent("heuristic:call_threshold=4" | "random" | "x.pt")`, the one
   place a string becomes an agent.
 - `eval/curves.py`: `metrics.jsonl` -> learning-curve panels (`cambio plot`; matplotlib, `.[plot]`).
+- `eval/duplicate.py`: `cambio duplicate`: every deal with the candidate in every seat; how much
+  the deal decides (`deal_kappa`) and the win rate with each deal's luck cancelled (3.15).
 - `eval/arena.py`: `evaluate(candidate, opponent, rules, sizes, ...)`; headline metric is the
   relative win rate (win share x n, 1.0 = parity), at `TABLE_SIZES` (2) by default.
 

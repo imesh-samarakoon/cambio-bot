@@ -5,6 +5,41 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-26 · duplicate deals (ROADMAP 3.15): at 1v1 the deal decides little; the luck is in the draws
+
+- **Question (the user's):** is Cambio too luck-dependent for bigger nets to help (3.7)?
+- **Method:** `cambio duplicate`: every deal is played twice at 1v1, the candidate in each
+  seat (same hands, same deck order, seat 0 moves first). If the same seat wins both, the cards
+  decided it. `deal_kappa` compares that rate with chance (each rotation's seat win rates, as
+  if independent): 0 = the deal does not matter, 1 = it decides every game. 5,000 deals (10,000
+  games) each, 2 players.
+- **Result:**
+
+  | candidate vs opponent | rel (±0.01) | same seat | chance | kappa | swept | shut out |
+  |---|---|---|---|---|---|---|
+  | 128x4 s0 vs careful | 1.12 | 51.7% | 49.5% | 0.04 | 31.3% | 12.8% |
+  | 128x4 s1 vs careful | 1.09 | 52.5% | 50.0% | 0.05 | 28.9% | 13.8% |
+  | 64x2 s0 vs careful | 0.98 | 52.5% | 50.3% | 0.04 | 23.2% | 18.7% |
+  | 64x2 s1 vs careful | 1.09 | 52.6% | 49.8% | 0.06 | 29.2% | 13.9% |
+  | 128x4 s0 vs 64x2 s1 | 1.01 | 55.2% | 50.4% | 0.10 | 23.9% | 17.0% |
+  | careful vs heuristic | 1.54 | 33.6% | 35.6% | -0.03 | 62.1% | 3.2% |
+  | careful vs random (2,000 deals) | 1.93 | 6.5% | 7.2% | -0.01 | 93.5% | 0.1% |
+
+  The dealt hand does matter some (128x4 vs careful, 4,000 deals): the seat dealt the lower
+  total wins 54.7%; 10+ points lower, 65%. Games are short (~11 turns in all).
+- **What it means:**
+  - **The deal is a small part of the luck** (kappa 0.04-0.10). Whatever luck there is lives
+    after the deal, in the draws: in a duplicate pair the deck order is the same, but once one
+    player decides differently (takes the discard, calls), who draws which card shifts, so a
+    duplicate cannot hold it fixed. 3.17 holds the draws fixed too.
+  - **The duplicate is no sharper an eval** (~1.2x fewer games for the same error): not worth
+    switching the evals to.
+  - **Skill shows clearly at the low end:** careful wins 77% of games against heuristic, 96.5%
+    against random. Cambio is not a coin flip; whether there is much skill *above careful* is
+    the open question (3.16, a fair ceiling).
+  - Matches the 1v1 sweep: 64x2 s0 is the weak one (0.98), the other three 1.09-1.12; the two
+    best nets head to head are even (1.01).
+
 ## 2026-12-26 · second scaling sweep: 1v1, 6 turns of history, 64x2 vs 128x4 on two seeds (ROADMAP 3.7): no size effect at 1v1
 
 - **What changed (the user's call):** training and evaluation at 2 players only (was 4), and the
