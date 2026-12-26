@@ -247,8 +247,8 @@ a king's swap) are learned slowly.
   a third slower. They are part of the main player anyway, because the bet is that a bigger
   network, practising for longer, has the room to turn those beliefs into better moves.
 - **Fewer table sizes.** Practising only at 2-4 players did not make the network better at those
-  tables than one practising at 2-6. We now practise and measure at 4 players only, to keep things
-  simple while we test bigger networks.
+  tables than one practising at 2-6. We practised and measured at 4 players only while testing bigger
+  networks, and 1v1 only since 2026-12-26.
 
 The pattern across all of these: the network can already work out more than it acts on.
 

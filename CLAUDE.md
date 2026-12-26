@@ -2,7 +2,7 @@
 
 Guidance for Claude Code (claude.ai/code) in this repository.
 
-cambio-bot trains neural agents to play the card game Cambio by self-play, at 4-player tables for
+cambio-bot trains neural agents to play the card game Cambio by self-play, 1v1 (2 players) for
 now (`actions.TABLE_SIZES`, the default for training and every eval command; the engine and the
 network handle 2 to 6) and under different memory limits, then studies how they play. `ROADMAP.md` is the
 ordered plan (one item per PR); `docs/rules.md` is the rules as implemented, with every
@@ -92,7 +92,7 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
   place a string becomes an agent.
 - `eval/curves.py`: `metrics.jsonl` -> learning-curve panels (`cambio plot`; matplotlib, `.[plot]`).
 - `eval/arena.py`: `evaluate(candidate, opponent, rules, sizes, ...)`; headline metric is the
-  relative win rate (win share x n, 1.0 = parity), at `TABLE_SIZES` (4) by default.
+  relative win rate (win share x n, 1.0 = parity), at `TABLE_SIZES` (2) by default.
 
 ## Rules for changes
 
