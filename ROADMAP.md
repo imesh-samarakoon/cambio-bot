@@ -84,6 +84,31 @@ was overhead-bound. Measure again at scale, then:
    / 2.0x faster at 64x2 / 128x3 / 256x4; a whole 128x3 iteration 1.54x in training. At 64x2
    the rollouts (2.1 s) now nearly match the update (2.9 s): 2.5-2.6 come back into view.
 
+**Scaling out: Databricks** (the user's request, 2026-12-26): one M1 Pro caps what we can try
+(a 64x2 run ~35-50 min, 3.17's bigger batches ~2-3 h, every eval on 6 cores). Port the same
+code, not a rewrite: the engine, the network and the configs stay as they are, the local path
+keeps working, and a seed gives the same games on either. The user sets up the workspace and
+its credentials; nothing in the repo holds them.
+
+12. **Measure first.** Where the time would go on a cluster: a profile (`cambio profile`) of the
+    1v1 64x2 and a larger net on one CUDA GPU node and on a CPU-only node, against the M1.
+    Prices per run (DBUs plus instances) next to the minutes saved, so each step below is
+    taken for a number, not by default.
+13. **Train as is on one GPU node.** The repo as a Git folder, installed with its extras; runs
+    and checkpoints to a Unity Catalog volume. `device: auto` already picks CUDA. Then try
+    what MPS refused (2.9-2.10): `compile` and `precision: bf16` usually pay on CUDA, and
+    `trunk_rows` may want a different value there.
+14. **Rollouts across many CPUs.** Rollout workers are a local `ProcessPoolExecutor`; put them
+    on Ray on Databricks (actors on the cluster's workers, weights broadcast each iteration),
+    behind the same interface, so more games per iteration (3.17) cost wall time only up to
+    the learner's. The actor/learner overlap stays.
+15. **Evals in parallel.** `eval`, `duplicate`, `ladder` and `keep` are many independent games
+    with fixed seeds: split by seed across the cluster (Ray or Spark) and merge, the same
+    numbers as one process (a test holds it). A 4,000-game eval or a full ladder in seconds.
+16. **Runs as jobs, results tracked.** Sweeps (`scripts/sweep.sh`) as Databricks Jobs, one task
+    per config; metrics, the run stamp and checkpoints logged to MLflow alongside
+    `metrics.jsonl`, so runs compare in one place.
+
 ## Phase 3: learning quality
 
 1. [x] **PPO tuning**, judged on the ladder and the careful field: entropy and learning-rate
