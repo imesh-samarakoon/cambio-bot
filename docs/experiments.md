@@ -5,6 +5,56 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-26 · scaling sweep (ROADMAP 3.7): 128x3 beats 64x2 by about the seed spread, 256x4 adds nothing; beliefs improve with size, strength does not follow
+
+- **Configs:** `configs/train/sweep/net{64x2,128x3,256x4}.yml`: the base as of 2026-12-25
+  (margin reward, 768 games per iteration, belief heads and move history on, 4 players, lr
+  3e-4 for every size), 500 / 750 / 1,000 iterations, seed 0. Commit `f1d7539`, run by
+  `scripts/sweep.sh` from a detached worktree. Wall time 0.7 / 2.2 / 10.6 hours (5.2 / 10.5 /
+  41 s per iteration; the PPO update is ~99% of an iteration at 256x4).
+- **Strength at 4 players** (against a careful field, 4,000 games, ± 0.03; ladder 1,000 games,
+  ± 11, `runs/sweep-ladder.txt`, the gauntlet unchanged; the references re-scored the same way):
+
+  | run | net | careful | ladder |
+  |---|---|---|---|
+  | sweep-net64x2 | 64x2 | 1.18 | 1231 |
+  | **sweep-net128x3** | 128x3 | **1.26** | **1248** |
+  | sweep-net256x4 | 256x4 | 1.24 | 1236 |
+  | margin-768 (trained at 2-6, no belief or history) | 64x2 | 1.22 | 1234 |
+  | history-n24 / seed 1 (2-4 players) | 64x2 | 1.20 / 1.22 | 1243 / 1245 |
+  | belief-history-n24 (2-4 players) | 64x2 | 1.13 | 1229 |
+
+- **The beliefs** (last 50 iterations; top-1 on the cards the decider does not know, on the
+  training minibatches): accuracy 15.6% / 16.7% / 17.5%, card loss 2.414 / 2.372 / 2.338,
+  total loss 0.248 / 0.239 / 0.231. Every size reaches ~15% in its first ~50 iterations; the
+  size sets the level it settles at.
+- **Learning curves** (in-training score against careful, 120 games per size, mean by quarter
+  of each run): 64x2 0.57, 1.06, 1.25, 1.33; 128x3 0.98, 1.24, 1.31, 1.39; 256x4 1.09, 1.35,
+  1.34, 1.36. The larger net learns faster per iteration, then stops by a quarter of the way;
+  the two smaller ones were still rising at their end.
+- **The keep check** (3,000 games at 4 players against careful; P(replace the high card),
+  standardized, `runs/sweep-keep.txt`): the gap between 0 and 3 copies left is careful -2.7,
+  margin-768 +30.3, history-n24 +33.1 / +26.0, belief-history-n24 +18.2, 64x2 +30.5, 128x3
+  +31.3, 256x4 +50.7. Every network has the nuance; 256x4's larger gap rests on few decisions
+  in the "0 left" cells (2-17 each), so it is not a finding yet.
+- **Reading:**
+  - **Capacity is not what limits strength.** 64x2 to 128x3 gained 0.08 against careful and
+    17 ladder points, about the spread between two seeds of one config (0.06 here and in
+    3.10); 256x4 gained nothing more, and every run sits within the references' band
+    (careful 1.18-1.26, ladder 1229-1248).
+  - **Bigger nets hold better beliefs, and the policy does not cash them in**: accuracy and
+    both losses improve with each step of size while strength does not. The same pattern as
+    3.8 and 3.10-3.12: the information reaches the trunk, the learning signal to act on it is
+    the bottleneck. The bet that the beliefs pay off with room is not borne out at these sizes
+    and lengths.
+  - **Two confounds left open.** Every size used lr 3e-4; wider nets usually want less, and
+    256x4 plateauing by a quarter of its run fits a learning rate too high for it as well as a
+    ceiling. And 64x2 and 128x3 were still rising when they stopped.
+- **Next:** a second seed of 64x2 and 128x3 (the one gain near the spread), as the sweep's
+  plan says; then, if 128x3 holds, a run at a lower lr for 256x4 to tell a ceiling from a
+  learning rate. These come after the training-speed work (Phase 2, speed at scale), whose
+  exact speedups make them cheaper.
+
 ## 2026-12-25 · base.yml: belief heads and move history on, 4 players only (a decision, no run)
 
 - **The change:** `configs/train/base.yml` trains with `belief: true, history: true` at
