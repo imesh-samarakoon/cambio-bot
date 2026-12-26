@@ -5,6 +5,18 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-26 · second scaling sweep: 1v1, 6 turns of history, 64x2 vs 128x4 on two seeds (ROADMAP 3.7), running
+
+- **What changed (the user's call):** training and evaluation at 2 players only (was 4), and the
+  move history reads each seat's last 6 turns (was 3). `net.history` is now a turn count:
+  `true` stays the original 3, so every earlier checkpoint loads and plays as trained; the game
+  keeps up to `MAX_HIST_TURNS` (8) turns per seat. Both are in base.yml.
+- **Configs:** `configs/train/sweep-1v1/`: 64x2 and 128x4 (4 heads), seeds 0 and 1, 750
+  iterations each (the same for both, so they compare at equal data), lr 3e-4, otherwise the
+  base. `make sweep` trains them seed 0 first, scores each against careful at 2 players (4,000
+  games), then the ladder and the keep check at 2 with the earlier references.
+- **Result:** to come.
+
 ## 2026-12-26 · the trunk in batches of 1,024 rows (ROADMAP 2.11): the update 1.4-2.0x faster, the same function; on by default
 
 - **Code:** `TrainConfig.trunk_rows` (default 1,024; 0 = the whole minibatch at once):

@@ -18,7 +18,8 @@ make test      # all tests in parallel (~10 s); make test-fast skips `slow`
 make lint      # ruff; `ruff check --fix` sorts imports
 make check     # lint + test-fast: run before every PR
 make bench     # engine decisions/s on one core
-make sweep     # ROADMAP 3.7 in the background (scripts/sweep.sh; resumable); sweep-status, sweep-stop
+make sweep     # ROADMAP 3.7 in the background (scripts/sweep.sh; resumable); sweep-status, sweep-stop;
+               # a sweep is a directory of configs: SWEEP=sweep-1v1 (default) or SWEEP=sweep (4 players)
 .venv/bin/cambio play heuristic random random --seed 3      # print one game
 .venv/bin/cambio eval heuristic random --games 400          # by table size
 .venv/bin/cambio eval runs/base/latest.pt heuristic --memory 5 --opp-memory 5
@@ -54,8 +55,10 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
   slot actions use seats *relative to the actor*.
 - `env/encode.py`: `View` -> arrays (48 position tokens + a global vector + legal mask). Reads
   only the View: `test_encoding_sees_only_what_the_player_knows` fails on a leak. A net with
-  `history` reads `HIST_DIM` more columns per token (the public move history, from
-  `Game.view(p, history=True)`; the runner asks for it when an agent's `history` is true).
+  `history` reads `hist_dim(history)` more columns per token (the public move history, from
+  `Game.view(p, history=True)`; the runner asks for it when an agent's `history` is set).
+  `history` is how many of each seat's last turns it reads: `true` is the original 3 (old
+  checkpoints), an int that many, up to the `MAX_HIST_TURNS` the game keeps; base.yml has 6.
   `truth(g, p)` is the belief heads' targets, from the game, never an input.
 - `env/runner.py`: `play(games, seats)` runs many games, batching each agent's decisions.
 - `agents/`: `RandomAgent`, `HeuristicAgent` (the simple yardstick), `CarefulAgent`
@@ -64,7 +67,7 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
 - `nn/model.py`: `CambioNet`, transformer over position tokens, pointer policy head, per-seat
   win-share value head; belief heads (`belief`: each card's class, each seat's total, auxiliary
   losses in `ppo.belief_loss`). `belief` and `history` default off in `NetConfig` (old checkpoints
-  load) and are on in `base.yml`. **Feed-forward on purpose**: no RNN, so the engine's memory cap binds.
+  load) and are on in `base.yml` (1v1 only since 2026-12-26). **Feed-forward on purpose**: no RNN, so the engine's memory cap binds.
   Only card positions attend (`skip_empty`), packed to the longest row: about half the
   arithmetic; checkpoints saved before it load with `skip_empty=False` and play as trained.
   The learner's trunk runs on at most `trunk_rows` (1,024) rows at a time, sorted by length:

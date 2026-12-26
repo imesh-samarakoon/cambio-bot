@@ -15,7 +15,7 @@ when you are confident you are lowest".
 The player is a small **neural network**: a big table of numbers (about 80,000 of them) that
 turns "what I can see right now" into "how much I like each move". Practice nudges those numbers.
 
-One network plays every seat at a table of 4 players (for now: the game and the network handle 2
+One network plays both seats of a 1v1 game (for now: the game and the network handle 2
 to 6, but practising one table size keeps what it must learn simple), with perfect memory or with
 a limit on how many cards it can remember.
 
@@ -59,7 +59,7 @@ the table (up to 6 players x 8 slots), plus **one summary sheet**.
 - whether it belongs to the player who called Cambio (when the rules lock that hand);
 - marks for the move in progress: the card of mine I picked for a switch or a king, the opponent
   card a king just showed me, a card I am deciding whether to forget;
-- **what the whole table has seen happen** (the public move history): each player's last three
+- **what the whole table has seen happen** (the public move history): each player's last six
   turns (drew and kept, or drew and threw, the value thrown, which power they used, whether a
   king swap happened), recent slams and missed slams, how long this card has been where it is
   and how it got there, and **who has looked at it** since it arrived (who knows it, never what

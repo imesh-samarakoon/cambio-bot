@@ -49,10 +49,11 @@ _MANDATORY = (
     Phase.PEEK_OWN, Phase.PEEK_OTHER, Phase.SWAP_OWN, Phase.SWAP_OTHER,
     Phase.KING_OWN, Phase.KING_OTHER,
 )
-# Public move history (ROADMAP 3.11): what each seat did on its last HIST_TURNS turns, and how
-# and when each slot got its card. All of it is public (everyone sees the moves), so a memory
-# cap does not apply to it.
-HIST_TURNS = 3
+# Public move history (ROADMAP 3.11): what each seat did on its last turns, and how and when
+# each slot got its card. All of it is public (everyone sees the moves), so a memory cap does not
+# apply to it. The game keeps each seat's last MAX_HIST_TURNS turns; a network reads as many of
+# them as its config's ``history`` says (encode.hist_turns).
+MAX_HIST_TURNS = 8
 TURN_FEATURES = ("deck", "discard", "call", "kept", "threw_drawn", "thrown_value", "peek_own",
                  "peek_other", "blind_swap", "king", "king_swapped")
 _TF = {k: i for i, k in enumerate(TURN_FEATURES)}
@@ -99,7 +100,7 @@ class View:
     legal: tuple[int, ...]
     memory_cap: int | None
     max_turns: int
-    # public move history, by relative seat (3.11): each seat's last HIST_TURNS turns, newest
+    # public move history, by relative seat (3.11): each seat's last MAX_HIST_TURNS turns, newest
     # first (each a tuple over TURN_FEATURES); the turn each slot's card arrived and how
     # (an index into SLOT_HOW); the turn of each seat's last slam and last missed slam (-1: none);
     # which seats have looked at each card since it arrived there (per slot, a tuple of relative
@@ -156,7 +157,7 @@ class Game:
         self.snap_queue: list[int] = []
         self.snap_key = None
         self.give_to: tuple[int, int] | None = None
-        self.recent = [deque(maxlen=HIST_TURNS) for _ in range(n_players)]
+        self.recent = [deque(maxlen=MAX_HIST_TURNS) for _ in range(n_players)]
         self._turn = [0.0] * len(TURN_FEATURES)
         self.slot_since = [[0] * rules.max_hand for _ in range(n_players)]
         self.slot_how = [[0] * rules.max_hand for _ in range(n_players)]

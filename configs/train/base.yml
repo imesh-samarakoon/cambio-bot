@@ -1,9 +1,9 @@
-# Perfect memory, 4 players. Copy and edit for an experiment.
+# Perfect memory, 1v1 (2 players). Copy and edit for an experiment.
 name: base
 rules: standard
-players: [4]             # 4 players only (2026-12-25)
+players: [2]            # 1v1 only (2026-12-26; 4 players only before)
 memory: [null]          # null = perfect recall; e.g. [5] caps every seat at 5 cards
-net: {d_model: 64, layers: 2, heads: 4, belief: true, history: true}  # belief heads, move history
+net: {d_model: 64, layers: 2, heads: 4, belief: true, history: 6}  # belief heads, 6 turns of move history
 iterations: 500
 games_per_iter: 768
 workers: 6

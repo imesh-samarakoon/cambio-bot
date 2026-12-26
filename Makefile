@@ -27,13 +27,16 @@ train:
 review:  # make review RUN=base
 	.venv/bin/cambio review runs/$(RUN)
 
-sweep:  # ROADMAP 3.7 in the background (~12 h; resumable); log: runs/sweep-queue.log
-	@scripts/sweep-ctl.sh status | grep -q '^running' && { echo "already running"; exit 1; } || true
-	@nohup zsh scripts/sweep.sh > /dev/null 2>&1 &
-	@sleep 2; scripts/sweep-ctl.sh status
+# the sweep: configs/train/$(SWEEP)/; the first was SWEEP=sweep (4 players)
+SWEEP ?= sweep-1v1
+
+sweep:  # ROADMAP 3.7 in the background (resumable); log: runs/$(SWEEP)-queue.log
+	@scripts/sweep-ctl.sh status $(SWEEP) | grep -q '^running' && { echo "already running"; exit 1; } || true
+	@SWEEP_PREFIX=$(SWEEP) nohup zsh scripts/sweep.sh > /dev/null 2>&1 &
+	@sleep 2; scripts/sweep-ctl.sh status $(SWEEP)
 
 sweep-status:
-	@scripts/sweep-ctl.sh status
+	@scripts/sweep-ctl.sh status $(SWEEP)
 
 sweep-stop:
-	@scripts/sweep-ctl.sh stop
+	@scripts/sweep-ctl.sh stop $(SWEEP)

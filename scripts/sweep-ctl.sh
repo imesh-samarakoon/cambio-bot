@@ -11,13 +11,14 @@ status)
   running && echo "running (pid $(<$PIDF))" || echo "not running"
   [[ -f $REPO/runs/$PREFIX-queue.log ]] && tail -5 $REPO/runs/$PREFIX-queue.log
   for m in $REPO/runs/$PREFIX-net*/metrics.jsonl(N); do
-    r=${m:h:t}; total=$(grep -m1 '^iterations' $REPO/configs/train/sweep/${r#$PREFIX-}.yml | awk '{print $2}')
+    r=${m:h:t}; total=$(grep -m1 '^iterations' $REPO/configs/train/$PREFIX/${r#$PREFIX-}.yml | awk '{print $2}')
     [[ -s $m ]] || { echo "  $r: starting"; continue; }
     last=$(tail -1 $m | $REPO/.venv/bin/python -c 'import json,sys; d=json.loads(sys.stdin.read()); print(d["iter"], round(d.get("card_acc", 0), 3))')
     echo "  $r: iteration ${last% *} of $total, belief acc ${last#* }$([[ -f ${m:h}/done ]] && echo ', done')"
   done
-  for e in $REPO/runs/$PREFIX-net*/eval4-careful.txt(N); do
-    echo "  ${e:h:t} vs careful at 4: $(grep 'mean relative' $e | awk '{print $NF}')"
+  for e in $REPO/runs/$PREFIX-net*/eval<->-careful.txt(N); do
+    k=${e:t}; k=${k#eval}; k=${k%-careful.txt}
+    echo "  ${e:h:t} vs careful at $k: $(grep 'mean relative' $e | awk '{print $NF}')"
   done ;;
 stop)
   running || { echo "not running"; exit 0; }
