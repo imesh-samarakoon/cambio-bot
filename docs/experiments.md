@@ -19,7 +19,7 @@ config); `base` and `base-trial` predate it, and their commit is the one recorde
   (`test_micro_batches_take_the_same_step`). Restarted from scratch.
 - **Result:** to come.
 
-## 2026-12-26 · slamming open to everyone (the `slam-open` preset): 64x2, 750 iterations, queued
+## 2026-12-26 · slamming open to everyone (the `slam-open` preset): the network learns never to slam, 0.26 vs careful
 
 - **Rules (the user's variant):** the slam preset, and every player is offered every slam
   window (`snap_prompt: all`), not only those who remember a match. A player may slam blind:
@@ -28,9 +28,37 @@ config); `base` and `base-trial` predate it, and their commit is the one recorde
   card. The question: does the network learn to slam for information when it is desperate?
 - **Config:** `configs/train/slam/net64x2-open.yml`, as slam-net64x2 otherwise. Scored as that
   run, under `slam-open`, plus how often it slams blind and how often a blind slam is right.
-- **Result:** to come.
+- **Run:** commit e3d7624, 14:22-15:36.
+- **Result** (under `slam-open`, 2 players): against careful **0.26** ± 0.01 (13% of games;
+  4,000 games); duplicate 0.26, kappa -0.01, it wins both games of a deal 1% of the time and
+  neither 72%. Ladder 834-873, flat from iteration 80 (careful 1141, heuristic 1000, random
+  323). Its iteration-680 checkpoint over 2,000 games against careful, per game:
 
-## 2026-12-26 · slamming others' cards, owner first (the `slam` preset): 64x2, 750 iterations, running
+  | | net | careful |
+  |---|---|---|
+  | slam windows it is offered | 10.2 | 11.5 |
+  | blind slams | 0 | 0 |
+  | slams of a card it knows | 0.23 | 1.6 |
+  | cards left at the end | 3.8 | 2.4 |
+  | final hand total | 12.2 | 4.5 |
+
+- **What it means:**
+  - **No emergent information slams: it learned to pass every window,** even with a known
+    match. Early on a near-random policy slams blind in most of its ~10 windows a game and
+    eats a penalty card each time; passing is learned everywhere, the policy settles (entropy
+    0.07 by the end) before "slam what you know" can be learned back, and those few windows
+    are drowned by the many where passing is right. careful sheds ~1.6 cards a game by
+    slamming, and that alone wins it the games.
+  - **The standard rules hid this:** offering a slam only to a player who remembers a match
+    leaves the network only windows where slamming is usually right. Older standard-rules
+    nets play slam-open terribly too (base-500: 595 on its ladder), slamming blind in windows
+    they were never trained on.
+  - **The clearest evidence yet that the learning signal, not luck, is the bottleneck:** a
+    valuable decision that is rare among many where the other choice is right. ROADMAP 3.20
+    (a privileged critic) and 3.21 (rare decisions: shaped rewards, per-phase weights,
+    exploration) take it on, with slam-open as their test.
+
+## 2026-12-26 · slamming others' cards, owner first (the `slam` preset): no change, the move is rare
 
 - **Rules (the user's variant):** you may slam an opponent's card of the discard's rank; if
   right, it is discarded and you give them one of your cards (your choice). When several players
@@ -44,7 +72,21 @@ config); `base` and `base-trial` predate it, and their commit is the one recorde
   1v1 sweep's 64x2). Scored under the slam rules: against careful (4,000 games), `cambio
   duplicate`, and the ladder's spread from random to the best; compared with the standard
   64x2 (careful 0.96 / 1.09, kappa 0.04-0.06).
-- **Result:** to come.
+- **Run:** commit 7961615, 13:50-14:22.
+- **Result** (under `slam`, 2 players): against careful **0.98** ± 0.02 (4,000 games);
+  duplicate 0.99, kappa 0.06; careful vs heuristic 1.51, kappa -0.03 (standard: 1.54, -0.03).
+  Ladder 1115 at 750, flat from ~300 (careful 1140, heuristic 1000, random 513; standard
+  rules: careful 1153, random 606). Over 4,000 games against careful: the network slams an
+  opponent's card 0.06 times a game and is wrong 22% of the time (all with perfect memory);
+  careful 0.03 times a game, never wrong.
+- **What it means:**
+  - **About the standard game:** strength, luck (kappa) and the ladder's spread are within the
+    standard 64x2's range. Slamming an opponent's card barely happens: a window is only
+    offered to a player who remembers a match, and remembering an opponent's matching card is
+    rare.
+  - **The move it has is half learned** (wrong 22% of the time with perfect memory: it slams
+    the wrong slot of a card it knows): too few examples a game to learn from, the same
+    rare-decision problem as slam-open below, milder.
 
 ## 2026-12-26 · duplicate deals (ROADMAP 3.15): at 1v1 the deal decides little; the luck is in the draws
 
