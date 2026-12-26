@@ -83,6 +83,11 @@ class TrainConfig:
     sample_games: int = 10
     sample_same_deal: bool = False
     device: str = "auto"  # auto: mps if available, else cuda, else cpu
+    # the learner's arithmetic (ROADMAP Phase 2, speed at scale); the workers always play in
+    # float32. precision: fp32 | fp16 | bf16, autocast in the update (fp16 with a loss scaler);
+    # compile: torch.compile the learner's trunk (in place: checkpoints are unchanged)
+    precision: str = "fp32"
+    compile: bool = False
     out_dir: str = "runs"
 
     @property
@@ -99,6 +104,9 @@ class TrainConfig:
         return asdict(self)
 
 
+PRECISIONS = ("fp32", "fp16", "bf16")
+
+
 def load_config(path: str | Path | None = None, **overrides) -> TrainConfig:
     raw = yaml.safe_load(Path(path).read_text()) if path else {}
     raw = {**(raw or {}), **overrides}
@@ -111,4 +119,6 @@ def load_config(path: str | Path | None = None, **overrides) -> TrainConfig:
     cfg = TrainConfig(**raw)
     if cfg.reward not in ("win", "rank", "margin"):
         raise ValueError(f"unknown reward {cfg.reward!r}: win | rank | margin")
+    if cfg.precision not in PRECISIONS:
+        raise ValueError(f"unknown precision {cfg.precision!r}: {' | '.join(PRECISIONS)}")
     return cfg

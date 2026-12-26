@@ -5,6 +5,33 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-26 · torch.compile and half precision on MPS (ROADMAP 2.9-2.10): no gain at any size; both off
+
+- **Code:** `TrainConfig.compile` (the learner's trunk compiled in place, `dynamic`: the packed
+  length varies; weights and checkpoint keys unchanged) and `TrainConfig.precision` (fp32 |
+  fp16 | bf16: autocast over the update's forward passes and losses; fp16 with a loss scaler
+  kept across updates). The workers always play in float32. The model now masks its logits
+  in float32 (a no-op without autocast): -1e9 does not fit in float16. `cambio profile
+  --variants` times the update under each.
+- **Command:** `cambio profile ... --devices mps --variants
+  'precision=fp32;precision=fp16;precision=bf16;compile=true;...'` on each sweep net.
+- **The update, per iteration** (M1 Pro, idle):
+
+  | net | fp32 | fp16 | bf16 | compile | compile + fp16 (+ buckets 4) |
+  |---|---|---|---|---|---|
+  | 64x2 | 4.00 s | 4.09 | 4.16 | 5.44 | 4.11 |
+  | 128x3 | 10.06 s | 9.93 | 10.55 | 14.24 | 9.97 |
+  | 256x4 | 32.60 s | 31.51 | 37.85 | 42.50 | 24.38 |
+
+- **Reading:** 2.2's finding holds at 256x4 too, now at a size that is not overhead-bound.
+  fp16 saves at most 3%: on the M1's GPU half precision runs at the same arithmetic rate as
+  float32 and only saves memory traffic. bf16 has no arithmetic of its own there and is slower.
+  `torch.compile`'s Metal code is 30-40% slower than PyTorch's own MPS kernels at every size,
+  and it undoes most of what length buckets (2.11) gain. Both stay off; the options are kept
+  for hardware where they usually pay (a CUDA GPU).
+- **A trap for tests:** compiled CPU code deadlocks in this environment (two OpenMP runtimes
+  in one process under the Anaconda Python); `tests/test_speed.py` runs it on one thread.
+
 ## 2026-12-26 · where the update's time goes at 256x4 (ROADMAP 2.7-2.8): 30% padding, attention core 11% of a layer; no fused-attention work
 
 - **Commit:** this PR. **Command:** `cambio profile --config configs/train/sweep/<net>.yml

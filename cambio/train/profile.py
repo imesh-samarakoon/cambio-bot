@@ -40,8 +40,8 @@ from cambio.agents.neural import NeuralAgent
 from cambio.agents.specs import make_agent
 from cambio.game import Game, load_rules
 from cambio.nn.model import CambioNet, load
-from cambio.train.config import TrainConfig
-from cambio.train.ppo import _cpu_state, _device, ppo_update
+from cambio.train.config import PRECISIONS, TrainConfig
+from cambio.train.ppo import _cpu_state, _device, ppo_update, prepare, scaler_for
 from cambio.train.rollout import _init_worker, collect
 
 
@@ -143,36 +143,61 @@ def profile_worker(cfg: TrainConfig, model: CambioNet, seed: int = 0) -> dict:
             "sections": dict(clock)}
 
 
+def variant(spec: str) -> dict:
+    """``"precision=fp16,compile=true"`` -> the learner options it sets ("" sets none)."""
+    out: dict = {}
+    for part in filter(None, (p.strip() for p in spec.split(","))):
+        key, _, value = part.partition("=")
+        if key == "precision" and value in PRECISIONS:
+            out[key] = value
+        elif key == "compile" and value in ("true", "false"):
+            out[key] = value == "true"
+        else:
+            raise ValueError(f"bad variant {part!r}: precision={'|'.join(PRECISIONS)}, "
+                             "compile=true|false")
+    return out
+
+
 def profile_update(cfg: TrainConfig, model: CambioNet, batch: dict, devices: list[str],
-                   minibatches: list[int], repeats: int = 2) -> list[dict]:
-    """The PPO update on each device and minibatch size: the update as training runs it
-    (unsynchronized wall time, best of ``repeats``), then one synchronized pass split by
-    section. Each run starts from the same weights; nothing here changes ``model``."""
+                   minibatches: list[int], repeats: int = 2,
+                   variants: list[str] | None = None) -> list[dict]:
+    """The PPO update on each device, minibatch size and variant of the learner's options
+    (``variant``; "" is the config as it is): the update as training runs it (unsynchronized
+    wall time, best of ``repeats``, after a warm-up that also compiles), then one synchronized
+    pass split by section. Each run starts from the same weights; nothing here changes
+    ``model``."""
     rows = []
     state = _cpu_state(model)
-    for dev_name in dict.fromkeys(_device(d) for d in devices):
+    combos = [(d, mb, v) for d in dict.fromkeys(_device(d) for d in devices)
+              for mb in minibatches for v in (variants or [""])]
+    for dev_name, mb, spec in combos:
         device = torch.device(dev_name)
-        for mb in minibatches:
-            run_cfg = replace(cfg, minibatch=mb)
-            m = CambioNet(model.cfg)
-            m.load_state_dict(state)
-            m.to(device).eval()
-            opt = torch.optim.AdamW(m.parameters(), lr=run_cfg.lr)
-            ppo_update(m, opt, batch, run_cfg, device)  # warm-up: kernels, allocator
+        run_cfg = replace(cfg, minibatch=mb, **variant(spec))
+        m = CambioNet(model.cfg)
+        m.load_state_dict(state)
+        opt = torch.optim.AdamW(m.parameters(), lr=run_cfg.lr)
+        scaler = scaler_for(run_cfg, device)  # one across the runs, as training keeps it
+        row = {"device": device.type, "minibatch": mb, "variant": spec}
+        try:
+            prepare(m.to(device).eval(), run_cfg)
+            ppo_update(m, opt, batch, run_cfg, device, scaler=scaler)  # warm-up (and compile)
             _sync(device)
             walls = []
             for _ in range(repeats):
                 t = time.perf_counter()
-                ppo_update(m, opt, batch, run_cfg, device)
+                ppo_update(m, opt, batch, run_cfg, device, scaler=scaler)
                 _sync(device)
                 walls.append(time.perf_counter() - t)
-            sections, steps = _update_sections(m, opt, batch, run_cfg, device)
-            rows.append({"device": device.type, "minibatch": mb, "wall_s": min(walls),
-                         "minibatches": steps, "sections": sections})
+            sections, steps = _update_sections(m, opt, batch, run_cfg, device, scaler)
+        except Exception as e:  # noqa: BLE001 (a variant this device cannot run: say so, go on)
+            rows.append({**row, "error": f"{type(e).__name__}: {str(e).splitlines()[0][:200]}"})
+            continue
+        rows.append({**row, "wall_s": min(walls), "minibatches": steps, "sections": sections})
     return rows
 
 
-def _update_sections(model, opt, batch: dict, cfg: TrainConfig, device) -> tuple[dict, int]:
+def _update_sections(model, opt, batch: dict, cfg: TrainConfig, device,
+                     scaler=None) -> tuple[dict, int]:
     """One ``ppo_update`` with a synchronize at the end of each section, timed."""
     clock: dict[str, float] = defaultdict(float)
     last = [time.perf_counter()]
@@ -183,7 +208,7 @@ def _update_sections(model, opt, batch: dict, cfg: TrainConfig, device) -> tuple
         clock[key] += now - last[0]
         last[0] = now
 
-    out = ppo_update(model, opt, batch, cfg, device, lap=lap)
+    out = ppo_update(model, opt, batch, cfg, device, lap=lap, scaler=scaler)
     return dict(clock), out["minibatches"]
 
 
@@ -296,12 +321,13 @@ def profile_eval(cfg: TrainConfig, model: CambioNet) -> dict:
 
 def profile(cfg: TrainConfig, checkpoint: str | None = None, iterations: int = 3,
             devices: list[str] | None = None, minibatches: list[int] | None = None,
-            skip_eval: bool = False) -> dict:
+            skip_eval: bool = False, variants: list[str] | None = None) -> dict:
     model = _model(cfg, checkpoint)
     pool, batch = profile_pool(cfg, model, iterations, seed=cfg.seed)
     worker = profile_worker(cfg, model, seed=cfg.seed)
     devices = devices or ["cpu", "auto"]
-    update = profile_update(cfg, model, batch, devices, minibatches or [cfg.minibatch])
+    update = profile_update(cfg, model, batch, devices, minibatches or [cfg.minibatch],
+                            variants=variants)
     pads = padding(model, batch, cfg.minibatch, seed=cfg.seed)
     layer = profile_layer(model, batch, devices[-1], cfg.minibatch, seed=cfg.seed)
     ev = None if skip_eval else profile_eval(cfg, model)
@@ -333,7 +359,13 @@ def report(p: dict) -> str:
     lines.append("PPO update (the whole update as training runs it; then one synchronized pass "
                  "by section):")
     for r in p["update"]:
-        lines.append(f"  {r['device']:4s} minibatch {r['minibatch']:6d}: {r['wall_s']:.2f} s "
+        label = f" [{r['variant']}]" if r.get("variant") else ""
+        if "error" in r:
+            lines.append(f"  {r['device']:4s} minibatch {r['minibatch']:6d}{label}: failed "
+                         f"({r['error']})")
+            continue
+        lines.append(f"  {r['device']:4s} minibatch {r['minibatch']:6d}{label}: "
+                     f"{r['wall_s']:.2f} s "
                      f"({r['minibatches']} minibatches, "
                      f"{1000 * r['wall_s'] / max(r['minibatches'], 1):.0f} ms each)")
         total = sum(r["sections"].values())
@@ -362,8 +394,8 @@ def report(p: dict) -> str:
                      f"{e['total_s'] / p['eval_every']:.2f} s per iteration")
         lines += pct(e["sections"], e["total_s"])
     lines.append("")
-    upd = min((r for r in p["update"] if r["minibatch"] == p["update"][0]["minibatch"]),
-              key=lambda r: r["wall_s"])
+    ran = [r for r in p["update"] if "error" not in r]
+    upd = min((r for r in ran if r["minibatch"] == ran[0]["minibatch"]), key=lambda r: r["wall_s"])
     ev = p["eval"]["total_s"] / p["eval_every"] if p["eval"] else 0.0
     full = roll + upd["wall_s"] + ev
     lines.append(f"per iteration (best update device, {upd['device']}): rollouts {roll:.2f} s "

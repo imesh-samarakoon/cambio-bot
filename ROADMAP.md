@@ -72,8 +72,11 @@ was overhead-bound. Measure again at scale, then:
    attention core is 11% of a layer (the rest of the attention block is its projections,
    the same matrix products as the feed-forward). A custom kernel could save part of 11%: not
    built.
-9. **`torch.compile`** of the learner's trunk (`compile`).
-10. **Half precision** in the update (`precision`: fp16 with a loss scaler, bf16).
+9. [x] **`torch.compile`** of the learner's trunk (`compile`): 30-40% *slower* on MPS at every
+   size (256x4: 42.5 s vs 32.6 s an update). Off.
+10. [x] **Half precision** in the update (`precision`: fp16 with a loss scaler, bf16): fp16
+   0-3% faster, bf16 slower (the M1 has no bf16 arithmetic). Off: not worth the numerical risk.
+   Both options stay for other hardware (a CUDA GPU is where they usually pay).
 11. **Length buckets**: the trunk runs on groups of rows by length (`buckets`), less padding,
    the same function. Not in the original request; added for the padding 2.7 found.
 
