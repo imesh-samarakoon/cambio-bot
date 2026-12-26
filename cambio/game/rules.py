@@ -51,6 +51,9 @@ class Rules:
     snap: bool = True
     snap_match: str = "rank"  # "rank" or "value"
     snap_others: bool = False  # may you slam an opponent's card (then give them one of yours)?
+    # who reacts first to a slam window: False, random; True, players who know a matching card of
+    # their own go before players who would slam someone else's (random within each group)
+    snap_owner_first: bool = False
     snap_chain: bool = False  # after a correct slam, may another card be slammed on it?
     snap_prompt: str = "known"  # "known": only asked when you remember a match; "all": always
     wrong_snap_penalty: int = 1

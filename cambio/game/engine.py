@@ -455,8 +455,14 @@ class Game:
         self.snap_key = self.rules.snap_key(self.discard[-1])
         order = list(range(self.n))
         self.rng.shuffle(order)  # who reacts first is luck
+        if self.rules.snap_owner_first:  # ... except that an owner who knows its match goes first
+            order.sort(key=lambda p: not self._knows_own_match(p))  # stable: random within groups
         self.snap_queue = order
         self._next_snap()
+
+    def _knows_own_match(self, p: int) -> bool:
+        return any(o == p and self.rules.snap_key(c) == self.snap_key
+                   for (o, _s), c in self.mem[p].items())
 
     def _could_snap(self, p: int) -> bool:
         if not any(c >= 0 for c in self.hands[p]) and not self.rules.snap_others:

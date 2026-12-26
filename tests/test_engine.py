@@ -255,6 +255,44 @@ def test_slamming_an_opponent_card_gives_them_one_of_yours():
     assert g.mem[0][(1, 0)] == card("6")
 
 
+def _slam_window(owner_knows, owner_first, seed):
+    """Three players; seat 1 holds a 4 (slot 0); seats 0 and 2 know it; seat 0 discards a 4.
+    -> who is asked first to slam."""
+    rules = RULES.with_(snap_others=True, snap_owner_first=owner_first)
+    g = rigged(n=3, hands=[[card("5"), card("6"), card("2"), card("3")],
+                           [card("4"), card("9"), card("J"), card("Q")],
+                           [card("7"), card("8"), card("K"), card("A")]],
+               deck_top=[card("4", "H")], rules=rules)
+    g.rng = random.Random(seed)
+    for p in (0, 2):
+        g.mem[p][(1, 0)] = card("4")
+    if not owner_knows:
+        del g.mem[1][(1, 0)]
+    g.step(A.DRAW_DECK)
+    g.step(A.DISCARD)
+    assert g.phase == Phase.SNAP
+    return g.actor
+
+
+def test_an_owner_who_knows_its_match_slams_first():
+    """snap_owner_first: the owner goes before anyone who would slam its card; without it, or
+    when the owner does not know the card, who goes first is random."""
+    assert {_slam_window(True, True, s) for s in range(30)} == {1}
+    assert {_slam_window(True, False, s) for s in range(30)} == {0, 1, 2}
+    assert {_slam_window(False, True, s) for s in range(30)} == {0, 2}
+
+
+def test_owner_first_leaves_the_standard_game_unchanged():
+    a, b = Game(RULES, 2, seed=4), Game(RULES.with_(snap_owner_first=True), 2, seed=4)
+    rng = random.Random(4)
+    while not a.over:
+        assert a.actor == b.actor and a.legal_actions() == b.legal_actions()
+        act = rng.choice(a.legal_actions())
+        a.step(act)
+        b.step(act)
+    assert a.scores == b.scores
+
+
 def test_cambio_gives_everyone_one_last_turn():
     g = Game(RULES, 3, seed=1)
     rng = random.Random(0)
