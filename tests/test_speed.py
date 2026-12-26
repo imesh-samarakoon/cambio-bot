@@ -10,6 +10,8 @@ import numpy as np
 import pytest
 import torch
 
+from cambio.env.encode import S_CLS
+from cambio.game import cards
 from cambio.nn.model import CambioNet, NetConfig
 from cambio.train import profile as P
 from cambio.train.config import TrainConfig, load_config
@@ -56,8 +58,8 @@ def _update(cfg, model, batch, **opts):
 def test_float32_is_the_default_and_unchanged():
     cfg, model, batch = _setup()
     assert cfg.precision == "fp32" and not cfg.compile
-    a, _ = _update(cfg, model, batch)
-    b, _ = _update(cfg, model, batch, precision="fp32")
+    a, _ = _update(cfg, model, batch, trunk_rows=0)
+    b, _ = _update(cfg, model, batch, precision="fp32", trunk_rows=0)
     for k in a:
         np.testing.assert_array_equal(a[k], b[k])
     assert not scaler_for(cfg, CPU).is_enabled()
@@ -90,10 +92,38 @@ def test_masks_stay_float32_under_autocast():
     assert torch.isfinite(logits).all() and (logits[~t["mask"]] == -1e9).all()
 
 
+def test_trunk_rows_are_the_same_network():
+    """Rows run in groups by length: the outputs that are ever read, and every gradient, are
+    the whole batch's at once."""
+    cfg, model, batch = _setup()
+    t = {k: torch.as_tensor(batch[k]) for k in ("slots", "glob", "mask", "n", "cards")}
+    lengths = (~model.skipped(t["slots"], t["n"])).sum(1)
+    assert lengths.min() < lengths.max()          # rows of different lengths, so groups differ
+    known = t["slots"][..., S_CLS + cards.N_CLASSES] == 0   # belief targets: unknown cards
+    got = []
+    rows = -(-len(lengths) // 3)                     # three groups
+    for trunk_rows in (0, rows):
+        m = CambioNet(cfg.net)
+        m.load_state_dict(model.state_dict())
+        prepare(m.train(), replace(cfg, trunk_rows=trunk_rows))
+        logits, values, (card, totals) = m(t["slots"], t["glob"], t["mask"], t["n"],
+                                           return_belief=True)
+        read = (t["cards"] >= 0) & ~known
+        loss = (logits[t["mask"]].sum() + values.sum() + card[read].sum() + totals.sum())
+        loss.backward()
+        got.append((logits[t["mask"]], values, card[read], totals,
+                    {k: p.grad.clone() for k, p in m.named_parameters()}))
+    for a, b in zip(got[0][:4], got[1][:4], strict=True):
+        torch.testing.assert_close(a, b, rtol=1e-5, atol=1e-5)
+    for k in got[0][4]:   # sums over thousands of rows, added in another order: rounding
+        torch.testing.assert_close(got[0][4][k], got[1][4][k], rtol=1e-4, atol=1e-4)
+
+
 def test_variants_parse():
     assert P.variant("") == {}
     assert P.variant("precision=fp16, compile=true") == {"precision": "fp16", "compile": True}
-    for bad in ("precision=fp8", "compile=yes", "lr=1"):
+    assert P.variant("trunk_rows=1024") == {"trunk_rows": 1024}
+    for bad in ("precision=fp8", "compile=yes", "lr=1", "trunk_rows=-1"):
         with pytest.raises(ValueError):
             P.variant(bad)
 

@@ -5,6 +5,37 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-26 · the trunk in batches of 1,024 rows (ROADMAP 2.11): the update 1.4-2.0x faster, the same function; on by default
+
+- **Code:** `TrainConfig.trunk_rows` (default 1,024; 0 = the whole minibatch at once):
+  `prepare` sets it on the learner, and `CambioNet._trunk` runs the rows through the trunk in
+  groups of at most that many, sorted by length, each cut to its own longest row. A row
+  attends only within itself, so it is the same function: the policy and value outputs and
+  every belief output that is read are equal, gradients equal up to the order of float sums
+  (`test_trunk_rows_are_the_same_network`). Positions past a group's longest row come back as
+  zeros; they are padding, masked by the policy and skipped by the belief loss. Workers and
+  evaluation are unchanged (their batches are small).
+- **How it was found:** built as length buckets for the 30% padding of 2.7. Four buckets of a
+  4,096 minibatch halved the update at 256x4 (34.0 to 17.0 s), more than the padding could
+  explain; a plain minibatch of 1,024 with no buckets was as fast (16.8 s), and buckets inside
+  it only added calls (17.8-21.5 s). So the cost is the batch size: on MPS one 4,096-row
+  batch of 256x4 costs 1,554 ms, four of 1,024 about 800 ms. Splitting the trunk's batch keeps
+  the minibatch, and so the optimization, as it was; the sort by length comes free.
+- **The update per iteration** by `trunk_rows` (minibatch 4,096, M1 Pro, idle):
+
+  | net | 0 (before) | 512 | **1,024** | 2,048 |
+  |---|---|---|---|---|
+  | 64x2 | 4.07 s | 3.24 | **2.94** (1.38x) | 3.42 |
+  | 128x3 | 10.26 s | 6.98 | **6.77** (1.52x) | 8.29 |
+  | 256x4 | 34.20 s | 17.07 | **17.04** (2.01x) | 24.65 |
+
+- **In training:** 20 iterations of `configs/train/sweep/net128x3.yml`: iterations 6-20 took
+  3.50 s against the sweep's 5.39 s (1.54x), the same losses and belief accuracy. A 1,000
+  iteration 256x4 run would take ~5 hours instead of 10.6.
+- **What is next in line:** with the overlap the rollouts hide behind the update; at 64x2 they
+  are now 2.1 s against an update of 2.9 s, at 256x4 5.2 s against 17.0 s. Faster updates at
+  small nets will make the deferred simulation items (2.5, 2.6) worth doing again.
+
 ## 2026-12-26 · torch.compile and half precision on MPS (ROADMAP 2.9-2.10): no gain at any size; both off
 
 - **Code:** `TrainConfig.compile` (the learner's trunk compiled in place, `dynamic`: the packed

@@ -77,8 +77,12 @@ was overhead-bound. Measure again at scale, then:
 10. [x] **Half precision** in the update (`precision`: fp16 with a loss scaler, bf16): fp16
    0-3% faster, bf16 slower (the M1 has no bf16 arithmetic). Off: not worth the numerical risk.
    Both options stay for other hardware (a CUDA GPU is where they usually pay).
-11. **Length buckets**: the trunk runs on groups of rows by length (`buckets`), less padding,
-   the same function. Not in the original request; added for the padding 2.7 found.
+11. [x] **Smaller trunk batches** (`trunk_rows`, default 1,024): the learner's trunk runs on
+   groups of at most 1,024 rows, sorted by length, the same function. Not in the original
+   request: built for the padding 2.7 found, but the gain is that MPS spends far more per row
+   on one 4,096-row batch than on four of 1,024 (the padding costs little). Update 1.4x / 1.5x
+   / 2.0x faster at 64x2 / 128x3 / 256x4; a whole 128x3 iteration 1.54x in training. At 64x2
+   the rollouts (2.1 s) now nearly match the update (2.9 s): 2.5-2.6 come back into view.
 
 ## Phase 3: learning quality
 

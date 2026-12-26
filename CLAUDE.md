@@ -67,6 +67,8 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
   load) and are on in `base.yml`. **Feed-forward on purpose**: no RNN, so the engine's memory cap binds.
   Only card positions attend (`skip_empty`), packed to the longest row: about half the
   arithmetic; checkpoints saved before it load with `skip_empty=False` and play as trained.
+  The learner's trunk runs on at most `trunk_rows` (1,024) rows at a time, sorted by length:
+  the same function, 1.4-2x faster updates on MPS (ROADMAP 2.11).
 - `train/`: `config.py` (`TrainConfig` from `configs/train/*.yml`), `rollout.py` (worker
   processes play games and compute GAE), `ppo.py` (decoupled PPO update, league snapshots,
   eval, checkpoints and `metrics.jsonl` in `runs/<name>/`; the workers play the next batch
