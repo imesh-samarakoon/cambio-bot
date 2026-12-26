@@ -71,7 +71,9 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
   Only card positions attend (`skip_empty`), packed to the longest row: about half the
   arithmetic; checkpoints saved before it load with `skip_empty=False` and play as trained.
   The learner's trunk runs on at most `trunk_rows` (1,024) rows at a time, sorted by length:
-  the same function, 1.4-2x faster updates on MPS (ROADMAP 2.11).
+  the same function, 1.4-2x faster updates on MPS (ROADMAP 2.11). `micro_batch` splits a
+  minibatch's forward/backward into pieces before one optimizer step: the same update in less
+  memory (a 16,384 minibatch does not fit at once on 16 GB).
 - `train/`: `config.py` (`TrainConfig` from `configs/train/*.yml`), `rollout.py` (worker
   processes play games and compute GAE), `ppo.py` (decoupled PPO update, league snapshots,
   eval, checkpoints and `metrics.jsonl` in `runs/<name>/`; the workers play the next batch

@@ -37,6 +37,9 @@ class TrainConfig:
     lr: float = 3e-4
     epochs: int = 3
     minibatch: int = 4096
+    # rows per forward/backward pass within a minibatch (0: the whole minibatch at once): the
+    # gradient is summed over the pieces before one optimizer step, the same step in less memory
+    micro_batch: int = 0
     clip: float = 0.2
     entropy: float = 0.01
     # schedules: None keeps lr / entropy constant; a value decays it linearly to that value
@@ -124,6 +127,8 @@ def load_config(path: str | Path | None = None, **overrides) -> TrainConfig:
         raise ValueError(f"unknown reward {cfg.reward!r}: win | rank | margin")
     if cfg.precision not in PRECISIONS:
         raise ValueError(f"unknown precision {cfg.precision!r}: {' | '.join(PRECISIONS)}")
+    if cfg.micro_batch < 0:
+        raise ValueError(f"micro_batch must be 0 (all) or more, not {cfg.micro_batch}")
     if cfg.trunk_rows < 0:
         raise ValueError(f"trunk_rows must be 0 (all) or more, not {cfg.trunk_rows}")
     return cfg

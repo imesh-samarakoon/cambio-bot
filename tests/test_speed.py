@@ -119,6 +119,19 @@ def test_trunk_rows_are_the_same_network():
         torch.testing.assert_close(got[0][4][k], got[1][4][k], rtol=1e-4, atol=1e-4)
 
 
+def test_micro_batches_take_the_same_step():
+    """The gradient summed over pieces of a minibatch is the whole minibatch's: the same update,
+    up to the order of float sums, belief losses included (their means weighted by terms)."""
+    cfg, model, batch = _setup()
+    a, sa = _update(cfg, model, batch, trunk_rows=0)
+    b, sb = _update(cfg, model, batch, trunk_rows=0, micro_batch=13)
+    for k in a:
+        np.testing.assert_allclose(a[k], b[k], rtol=1e-4, atol=1e-5)
+    for k in ("pi_loss", "v_loss", "card_loss", "total_loss", "card_acc"):
+        assert sa[k] == pytest.approx(sb[k], rel=1e-4, abs=1e-6)
+    assert sa["minibatches"] == sb["minibatches"]
+
+
 def test_variants_parse():
     assert P.variant("") == {}
     assert P.variant("precision=fp16, compile=true") == {"precision": "fp16", "compile": True}
