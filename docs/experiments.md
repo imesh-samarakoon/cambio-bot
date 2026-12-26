@@ -17,6 +17,11 @@ config); `base` and `base-trial` predate it, and their commit is the one recorde
   (iterations had slowed to 37 s as it swapped). `micro_batch: 4096` (new) computes each
   minibatch's gradient in pieces of 4,096 rows and takes one optimizer step: the same update
   (`test_micro_batches_take_the_same_step`). Restarted from scratch.
+- **Second attempt** (commit b7016a4) ran out of memory too, at iteration ~95: the batch itself
+  (~135,000 decisions, ~2.8 GB) sat on the GPU through the update. With `micro_batch` the batch
+  now stays in host memory and each piece moves to the GPU as it is used, and MPS's cache is
+  emptied after each update: a full-size update peaks at 1.1 GB of GPU memory (10.7 s).
+  Restarted from scratch again.
 - **Result:** to come.
 
 ## 2026-12-26 · slamming open to everyone (the `slam-open` preset): the network learns never to slam, 0.26 vs careful
