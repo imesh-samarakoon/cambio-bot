@@ -20,7 +20,7 @@ config); `base` and `base-trial` predate it, and their commit is the one recorde
   750 iterations (shaping for iterations 1-375).
 - **Result:** to come.
 
-## 2026-12-26 · weights by decision kind (ROADMAP 3.21b): result to come
+## 2026-12-26 · weights by decision kind (ROADMAP 3.21b): no change; still no slams on slam-open
 
 - **Question:** do rare kinds of decision learn better when common ones do not drown them in
   the loss?
@@ -38,7 +38,29 @@ config); `base` and `base-trial` predate it, and their commit is the one recorde
   windows offered).
 - **Config:** `configs/train/kinds/open.yml` and `standard.yml`: the shaping runs' configs with
   `kind_weight: 0.5` instead of shaping; seed 0, 750 iterations.
-- **Result:** to come.
+- **Run:** commit 81b7c8b, 2026-12-26 22:28 - 12-27 00:05.
+- **Result** (2 players; careful 4,000 games under each run's rules; `cambio slams` 2,000):
+
+  | | vs careful | known slams a game | missed (knew a match) | decisions a game | ladder |
+  |---|---|---|---|---|---|
+  | **standard, kind weights** | **0.97** | 1.11 | 0.53 | 25.8 | **1125** |
+  | standard, plain (64x2 seeds) | 0.96 / 1.09 | | | 29.1 (seed 0) | 1135 / 1183 |
+  | **slam-open, kind weights** | **0.41** | 0.00 | 1.67 | 62.9 | |
+  | slam-open, plain | 0.26 | 0.22 | 1.06 | 48.0 | |
+  | careful (either game) | | 1.55 | 0.12 / 0.20 | | |
+
+- **What it means:**
+  - **The standard game: no change** (0.97, ladder 1125, both within the seed spread).
+  - **slam-open: still never slams a card it knows,** and misses more matches (1.67 a game). It
+    beats the plain net (0.41 vs 0.26) with longer games and a lower final total (9.1 vs 12.2;
+    careful 4.1), and its entropy stays higher (0.14 vs 0.07); not by slamming. At 0.5 a
+    known-match window weighs only ~1.8x a blind one, against the ten passes it is outvoted
+    by; the strong weights went to powers and kings.
+  - An oddity in the standard game: it slams its own known red king 32% of the time when the
+    opponent knows it, never otherwise (careful never). Under standard rules an opponent cannot
+    slam your card, so this is not the roadmap's reasoning at work; probably a window that
+    comes late in a game, when the red king is often already known to both.
+  - Off by default.
 
 ## 2026-12-26 · shaped rewards (ROADMAP 3.21a): it learns to call Cambio at once; much weaker
 
