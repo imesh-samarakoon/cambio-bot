@@ -122,6 +122,7 @@ class Game:
         seed: int | None = None,
         memory: int | None | list[int | None] = None,
         record: bool = False,
+        ask_always: tuple[int, ...] = (),
     ):
         if not 2 <= n_players <= A.MAX_SEATS:
             raise ValueError(f"n_players must be 2..{A.MAX_SEATS}")
@@ -134,6 +135,9 @@ class Game:
         if len(self.cap) != n_players:
             raise ValueError("one memory capacity per seat")
         self.log: list | None = [] if record else None
+        # seats offered every slam window whatever the rules' snap_prompt (a human at the table,
+        # 3.22: being asked must give nothing away)
+        self.ask_always = frozenset(ask_always)
 
         self.deck = cards.make_deck(rules.num_decks, rules.jokers_per_deck)
         needed = n_players * rules.hand_size + 2
@@ -467,7 +471,7 @@ class Game:
     def _could_snap(self, p: int) -> bool:
         if not any(c >= 0 for c in self.hands[p]) and not self.rules.snap_others:
             return False
-        if self.rules.snap_prompt == "all":
+        if self.rules.snap_prompt == "all" or p in self.ask_always:
             return True
         for (o, _s), c in self.mem[p].items():
             if self.rules.snap_key(c) != self.snap_key:

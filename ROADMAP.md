@@ -313,7 +313,7 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
     game (0.97, ladder 1125 vs 1135 / 1183); slam-open 0.41 vs 0.26 but still no known slams
     (1.67 missed a game): it wins with longer games, not by slamming. Off by default.
 
-22. **Play against them yourself** (the user's call, 2026-12-27): `cambio human`, one against one
+22. [x] **Play against them yourself** (the user's call, 2026-12-27): `cambio human`, one against one
     in the terminal, against any checkpoint or careful, to see what win rate a person reaches
     and so how much skill the game holds (beside 9 and 16's ceilings). A GUI only if the
     terminal cannot show it clearly.
@@ -336,6 +336,15 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
     - **The record:** each game saved (the deal, every move, the result) to `runs/human/`, and a
       running tally per opponent and rules: wins, average score margin, and the relative win
       rate vs careful with its interval. ~400 games give ±0.05; 50 games ±0.14.
+    - **Built (2026-12-27), against careful first (the user's call):** `cambio human [--opponent
+      SPEC] [--probs] [--games N]`. The probabilities are the exact count only: from what you
+      know, every unseen card has the same distribution (one line covers yours, theirs and the
+      next draw), and each hand's expected total; the slam prompt adds the chance an unseen card
+      matches. The net's read (its belief heads, from your seat) is not built. You remember
+      perfectly (the table shows every card you have seen), as the computer does. Your Elo is
+      on the ladder's scale: the gauntlet calibrated at two players under the rules in play
+      (careful 1124 under the new standard, 3,000 games, against 1153 under classic), you
+      fitted against your opponent by `ladder.fit`.
 
 ## Phase 4: variations of optimal play
 

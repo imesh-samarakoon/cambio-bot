@@ -122,6 +122,13 @@ def cmd_slams(args):
         print()
 
 
+def cmd_human(args):
+    from cambio.human import session
+
+    session(_rules(args), args.opponent, games=args.games, seed=args.seed,
+            rated=not args.no_elo, probs=args.probs)
+
+
 def cmd_kings(args):
     import json
 
@@ -416,6 +423,14 @@ def main(argv=None):
     sl.add_argument("--games", type=int, default=1000, help="per table size")
     sl.add_argument("--sizes", default=SIZES)
     sl.set_defaults(fn=cmd_slams)
+    hu = sub.add_parser("human", help="play against careful (or any agent) yourself, in the "
+                        "terminal; your record and Elo are kept in runs/human/")
+    hu.add_argument("--opponent", default="careful", help="careful | heuristic | ckpt.pt | ...")
+    hu.add_argument("--games", type=int, default=None, help="stop after this many (default: ask)")
+    hu.add_argument("--probs", action="store_true", help="start with probabilities on (p toggles)")
+    hu.add_argument("--no-elo", action="store_true", help="skip rating the opponent")
+    hu.add_argument("--seed", type=int, default=None)
+    hu.set_defaults(fn=cmd_human)
     ki = sub.add_parser("kings", help="king-decision diagnostic: swap rate, probes, value head")
     ki.add_argument("checkpoint")
     ki.add_argument("--opponent", default="careful")

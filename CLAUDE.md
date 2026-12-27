@@ -31,7 +31,8 @@ make sweep     # ROADMAP 3.7 in the background (scripts/sweep.sh; resumable); sw
 .venv/bin/cambio profile --checkpoint runs/base/latest.pt  # where a training iteration's time goes
 .venv/bin/cambio sample runs/base [--same-deal]             # sample games from its checkpoints
 .venv/bin/cambio --rules slam-open slams runs/x/latest.pt    # slam windows: known, blind, missed
-.venv/bin/cambio --rule snap_others=true eval ...           # any rule override, any command
+.venv/bin/cambio --rule snap_owner_first=true eval ...           # any rule override, any command
+.venv/bin/cambio human [--opponent careful] [--probs]          # play it yourself; record + Elo in runs/human/
 ```
 
 Single test: `.venv/bin/python -m pytest tests/test_engine.py::test_name -q`.
@@ -65,6 +66,10 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
 - `agents/`: `RandomAgent`, `HeuristicAgent` (the simple yardstick), `CarefulAgent`
   (`careful.py`: card counting, opponent tracking, learns its hand to slam; the strong
   yardstick), `NeuralAgent` (optionally records decisions for training).
+- `human.py`: `cambio human` (3.22): a terminal game against any agent, the human asked every slam
+  window (`Game(ask_always=...)`), card-counting probabilities, each game saved to
+  `runs/human/games.jsonl`, an Elo from `ladder.fit` against the gauntlet calibrated at two
+  players under the rules in play (cached per rules hash).
 - `nn/model.py`: `CambioNet`, transformer over position tokens, pointer policy head, per-seat
   win-share value head; belief heads (`belief`: each card's class, each seat's total, auxiliary
   losses in `ppo.belief_loss`). `belief` and `history` default off in `NetConfig` (old checkpoints
