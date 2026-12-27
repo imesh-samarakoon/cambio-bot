@@ -55,3 +55,89 @@ def test_training_runs_with_each_reward(tmp_path, kind):
     train(cfg)
     recs = [json.loads(x) for x in (tmp_path / "smoke" / "metrics.jsonl").read_text().splitlines()]
     assert len(recs) == 2 and all(r["v_loss"] > 0 for r in recs)
+
+
+# --- shaped rewards (ROADMAP 3.21a) ------------------------------------------------------------
+
+def _played(n_games=8, belief=False, targets=True):
+    import torch
+
+    from cambio.agents.neural import NeuralAgent
+    from cambio.env.runner import play
+    from cambio.game import Game, load_rules
+    from cambio.nn.model import CambioNet, NetConfig
+
+    rules = load_rules("standard")
+    torch.manual_seed(0)
+    agent = NeuralAgent(CambioNet(NetConfig(d_model=16, layers=1, heads=2, belief=belief)),
+                        rules.values, record=True, seed=0, targets=targets)
+    games = [Game(rules, 2, seed=i) for i in range(n_games)]
+    play(games, [[agent] * g.n for g in games])
+    return games, agent.buffer
+
+
+def _seat_steps(buffer):
+    import numpy as np
+
+    ctx = np.concatenate([b["ctx"] for b in buffer])
+    traj = {}
+    for i, (gi, seat) in enumerate(ctx):
+        traj.setdefault((int(gi), int(seat)), []).append(i)
+    return traj
+
+
+def test_with_full_returns_shaping_only_adds_a_function_of_the_state():
+    """lambda = 1: each advantage is the shaped return less the value; the potentials telescope
+    to -potential(now), so shaping adds shaping x the seat's total now, whatever is played."""
+    import numpy as np
+
+    from cambio.train.rollout import _to_batch
+
+    games, buf = _played()
+    plain = _to_batch(buf, games, 1.0, "margin")
+    shaped = _to_batch(buf, games, 1.0, "margin", shaping=0.05)
+    np.testing.assert_allclose(shaped["adv"] - plain["adv"], 0.05 * plain["totals"][:, 0],
+                               atol=1e-5)
+    np.testing.assert_array_equal(shaped["shares"], plain["shares"])   # the value target
+
+
+def test_with_one_step_returns_each_decision_earns_its_seats_fall_in_total():
+
+    from cambio.train.rollout import _to_batch
+
+    games, buf = _played()
+    plain = _to_batch(buf, games, 0.0, "margin")
+    shaped = _to_batch(buf, games, 0.0, "margin", shaping=0.05)
+    tot = plain["totals"][:, 0]
+    for idx in _seat_steps(buf).values():
+        for k, i in enumerate(idx):
+            after = tot[idx[k + 1]] if k + 1 < len(idx) else 0.0   # potential 0 at the end
+            assert shaped["adv"][i] - plain["adv"][i] == pytest.approx(
+                0.05 * (tot[i] - after), abs=1e-5)
+
+
+def test_shaping_needs_the_true_totals_and_a_sane_coefficient():
+    from cambio.train.config import load_config
+    from cambio.train.rollout import _to_batch
+
+    games, buf = _played(n_games=2, targets=False)
+    with pytest.raises(ValueError, match="true totals"):
+        _to_batch(buf, games, 0.95, shaping=0.05)
+    with pytest.raises(ValueError, match="shaping"):
+        load_config(None, shaping=-0.1)
+
+
+def test_rollouts_record_the_totals_for_shaping_without_belief_heads():
+    from cambio.nn.model import CambioNet, NetConfig
+    from cambio.train import rollout
+    from cambio.train.config import TrainConfig
+    from cambio.train.ppo import _cpu_state
+
+    net = NetConfig(d_model=16, layers=1, heads=2)
+    base = {**TrainConfig(players=[2], net=net).as_dict(), "net": net.__dict__}
+    task = {"weights": _cpu_state(CambioNet(net)), "games": 4, "seed": 2}
+    plain = rollout.collect({**task, "cfg": base})
+    shaped = rollout.collect({**task, "cfg": {**base, "shaping": 0.05}})
+    assert "totals" in shaped and "totals" not in plain
+    assert (shaped["action"] == plain["action"]).all()
+    assert not (shaped["adv"] == plain["adv"]).all()

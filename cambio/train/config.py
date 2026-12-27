@@ -60,6 +60,12 @@ class TrainConfig:
     # (Borda: seats beaten, ties half), margin (softmax of -score / margin_temp)
     reward: str = "win"
     margin_temp: float = 5.0
+    # shaped rewards (ROADMAP 3.21a), potential-based (Ng et al. 1999) so the best play is
+    # unchanged: potential = -shaping x the seat's true hand total (0 at the game's end), so each
+    # decision is credited with shaping x how much its seat's total fell by its next decision
+    # (training only: the total includes cards it does not know). 0 = off; 0.05 is about the
+    # margin reward's slope per point at 1v1 parity (1 / (4 x margin_temp))
+    shaping: float = 0.0
     gae_lambda: float = 0.95
     max_grad_norm: float = 1.0
     # decoupled PPO: clip around the weights at the update's start, reweight the advantage by
@@ -142,6 +148,8 @@ def load_config(path: str | Path | None = None, **overrides) -> TrainConfig:
         raise ValueError(f"unknown critic {cfg.critic!r}: {' | '.join(CRITICS)}")
     if cfg.critic == "privileged" and cfg.precision == "fp16":
         raise ValueError("a privileged critic trains in fp32 or bf16 (no loss scaler of its own)")
+    if cfg.shaping < 0:
+        raise ValueError(f"shaping must be 0 (off) or more, not {cfg.shaping}")
     if cfg.micro_batch < 0:
         raise ValueError(f"micro_batch must be 0 (all) or more, not {cfg.micro_batch}")
     if cfg.trunk_rows < 0:

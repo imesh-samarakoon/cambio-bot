@@ -5,6 +5,25 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-26 · shaped rewards (ROADMAP 3.21a): result to come
+
+- **Question:** slam-open's net learned to pass every slam window, even with a known match
+  (0.26 vs careful): one valuable decision, drowned in a noisy game result. Does crediting each
+  decision at once with what it did to its seat's true hand total let it learn to slam?
+- **What changed:** `shaping` (new; default 0, so other configs train as before). Each decision
+  earns potential(its seat's next decision) - potential(now), potential = -shaping x the seat's
+  true hand total (cards it does not know included: training only), 0 once the game is over.
+  Potential-based (Ng et al. 1999): every seat's shaped return differs from its real one by a
+  constant of the deal, so the best play is unchanged. A slam of a known 9 earns +0.45; a wrong
+  slam's penalty card costs its value; shedding a red king costs 0.05, a joker nothing; card
+  counts never count. Equivalent, under GAE, to the baseline V - shaping x total, so it works
+  through lambda (0.95) < 1. The value target stays the real outcome. 0.05: about the margin
+  reward's slope per point at 1v1 parity (1 / (4 x margin_temp)).
+- **Config:** `configs/train/shaping/open.yml` (slam-open-net64x2 + shaping 0.05) and
+  `standard.yml` (sweep-1v1-net64x2 + shaping 0.05), seed 0, 750 iterations. Judged by careful
+  (under each run's rules), `cambio slams`, and for standard the ladder beside the 64x2 seeds.
+- **Result:** to come.
+
 ## 2026-12-26 · a privileged critic (ROADMAP 3.20): a little sharper baseline, a gain within the seed spread
 
 - **Question:** the value head is the baseline every advantage is measured from, and its loss

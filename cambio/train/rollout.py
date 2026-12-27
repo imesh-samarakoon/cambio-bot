@@ -42,7 +42,8 @@ def collect(task: dict) -> dict:
         critic.load_state_dict(task["critic"])
         critic.eval()
     learner = NeuralAgent(net, rules.values, record=True, discard_counts=cfg["discard_counts"],
-                          seed=task["seed"], targets=net.cfg.belief, critic=critic)
+                          seed=task["seed"],
+                          targets=net.cfg.belief or cfg.get("shaping", 0) > 0, critic=critic)
     opp = None
     if isinstance(task.get("opponent"), str):   # a fixed opponent by spec: careful, x.pt, ...
         opp = make_agent(task["opponent"], rules, seed=task["seed"] + 1)
@@ -67,7 +68,7 @@ def collect(task: dict) -> dict:
             seats.append([learner] * n)
     play(games, seats)
     out = _to_batch(learner.buffer, games, cfg["gae_lambda"], cfg.get("reward", "win"),
-                    cfg.get("margin_temp", 5.0))
+                    cfg.get("margin_temp", 5.0), cfg.get("shaping", 0.0))
     # how the learner fared against the snapshot: its mean head-to-head chance per league game
     xs = [head_to_head(games[i].shares[me], games[i].n) for i, me in league]
     out["league_x"] = np.asarray([sum(xs) / len(xs) if xs else 0.0])
@@ -103,8 +104,17 @@ def outcome(g: Game, kind: str = "win", temp: float = 5.0) -> list[float]:
 
 
 def _to_batch(buffer: list[dict], games: list[Game], lam: float, kind: str = "win",
-              temp: float = 5.0) -> dict:
+              temp: float = 5.0, shaping: float = 0.0) -> dict:
+    """Every decision's advantage (GAE over each seat's own decisions) and value target. With
+    ``shaping`` each step also earns potential(next) - potential(now), potential = -shaping x
+    the seat's true hand total at its decision and 0 once the game is over (ROADMAP 3.21a):
+    potential-based, so every seat's shaped return differs from its real one by a constant of
+    the deal, and the best play is unchanged (Ng et al. 1999). The value target stays the real
+    outcome."""
     cat = {k: np.concatenate([b[k] for b in buffer]) for k in buffer[0]}
+    if shaping and "totals" not in cat:
+        raise ValueError("shaping needs each decision's true totals: record targets")
+    pot = -shaping * cat["totals"][:, 0] if shaping else np.zeros(len(cat["ctx"]), np.float32)
     ctx = cat.pop("ctx")
     m = len(ctx)
     adv = np.zeros(m, dtype=np.float32)
@@ -123,8 +133,10 @@ def _to_batch(buffer: list[dict], games: list[Game], lam: float, kind: str = "wi
         last = 0.0
         for k in range(len(idx) - 1, -1, -1):
             i = idx[k]
-            nxt = reward if k == len(idx) - 1 else value[idx[k + 1]]
-            delta = nxt - value[i]
+            last_step = k == len(idx) - 1
+            nxt = reward if last_step else value[idx[k + 1]]
+            shaped = (0.0 if last_step else pot[idx[k + 1]]) - pot[i]
+            delta = nxt + shaped - value[i]
             last = delta + lam * last if k < len(idx) - 1 else delta
             adv[i] = last
     cat["adv"] = adv
