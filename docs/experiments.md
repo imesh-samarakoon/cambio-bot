@@ -5,6 +5,26 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-26 · weights by decision kind (ROADMAP 3.21b): result to come
+
+- **Question:** do rare kinds of decision learn better when common ones do not drown them in
+  the loss?
+- **What changed:** `kind_weight` (new; default 0, off). Each decision's policy loss is weighted
+  by (its kind's share of the batch) ** -kind_weight, normalised to mean 1 and capped at
+  `kind_weight_max` (10). A kind is the phase, and a slam window where the player knows a match
+  is a kind of its own (the user's choice over per-phase weights alone, which would down-weight
+  slam windows: ~32% of slam-open's decisions): `agents.neural.decision_kind`, from what the
+  player knows only. Per-state weights, so the best play is unchanged. The value and belief
+  losses are not weighted.
+- **Mix** (an untrained 64x2 against careful, 300 games): slam-open: turn start 29%, hold 26%,
+  slam windows 32% blind + 10% with a known match, every power and king step under 1%. At 0.5
+  the weights are 0.7-0.8 for the common kinds, 1.3 for a known-match window, 5-10 for powers
+  and kings. The standard game: turn start 43%, hold 39%, known-match windows 12% (the only
+  windows offered).
+- **Config:** `configs/train/kinds/open.yml` and `standard.yml`: the shaping runs' configs with
+  `kind_weight: 0.5` instead of shaping; seed 0, 750 iterations.
+- **Result:** to come.
+
 ## 2026-12-26 · shaped rewards (ROADMAP 3.21a): result to come
 
 - **Question:** slam-open's net learned to pass every slam window, even with a known match

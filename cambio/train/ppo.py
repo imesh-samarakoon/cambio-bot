@@ -151,7 +151,8 @@ def _loss(model, t: dict, idx, cfg: TrainConfig, belief: bool, w=(1.0, 1.0, 1.0)
     logp = logp_all.gather(1, t["action"][idx].unsqueeze(1)).squeeze(1)
     ratio = torch.exp(logp - t["logp"][idx])
     a = t["adv"][idx]
-    pi_loss = -torch.min(ratio * a, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * a).mean()
+    surr = torch.min(ratio * a, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * a)
+    pi_loss = -(surr * t["w"][idx]).mean() if "w" in t else -surr.mean()
     probs = logp_all.exp()
     entropy = -(probs * logp_all.clamp(min=-30)).sum(-1).mean()
     v_loss = -(t["shares"][idx] * torch.log_softmax(vlogits, -1).clamp(min=-30)).sum(-1).mean()
@@ -165,6 +166,15 @@ def _loss(model, t: dict, idx, cfg: TrainConfig, belief: bool, w=(1.0, 1.0, 1.0)
         parts.update(card_loss=(card_loss, w[1]), card_acc=(card_acc, w[1]),
                      total_loss=(total_loss, w[2]))
     return loss, parts
+
+
+def kind_weights(kind: torch.Tensor, cfg: TrainConfig) -> torch.Tensor:
+    """Each decision's policy-loss weight by its kind (ROADMAP 3.21b): (the kind's share of the
+    batch) ** -kind_weight, normalised to mean 1 over the batch, then capped at
+    kind_weight_max."""
+    counts = torch.bincount(kind, minlength=int(kind.max()) + 1).float()
+    w = (counts[kind] / len(kind)) ** -cfg.kind_weight
+    return (w / w.mean()).clamp(max=cfg.kind_weight_max)
 
 
 def critic_loss(critic, t: dict, idx) -> torch.Tensor:
@@ -198,6 +208,8 @@ def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device, lap=_nolap,
          + (("cards", "totals") if belief or critic is not None else ())}
     adv = t["adv"]
     t["adv"] = (adv - adv.mean()) / (adv.std() + 1e-8)
+    if cfg.kind_weight:
+        t["w"] = kind_weights(torch.as_tensor(batch["kind"]), cfg).to(store)
     m = len(adv)
     stats = {"pi_loss": 0.0, "v_loss": 0.0, "entropy": 0.0, "kl": 0.0, "clipfrac": 0.0}
     if belief:

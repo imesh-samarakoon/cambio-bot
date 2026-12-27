@@ -66,6 +66,14 @@ class TrainConfig:
     # (training only: the total includes cards it does not know). 0 = off; 0.05 is about the
     # margin reward's slope per point at 1v1 parity (1 / (4 x margin_temp))
     shaping: float = 0.0
+    # weights by decision kind (ROADMAP 3.21b): each decision's policy loss weighted by
+    # (its kind's share of the batch) ** -kind_weight, normalised to mean 1 and capped at
+    # kind_weight_max, so the rare kinds are not drowned by common ones. A kind is the phase, and
+    # a slam window where the player knows a match is a kind of its own (agents.neural.
+    # decision_kind: only what it knows). Per-state weights: the best play is unchanged.
+    # 0 = off; 1 = inverse frequency
+    kind_weight: float = 0.0
+    kind_weight_max: float = 10.0
     gae_lambda: float = 0.95
     max_grad_norm: float = 1.0
     # decoupled PPO: clip around the weights at the update's start, reweight the advantage by
@@ -148,6 +156,8 @@ def load_config(path: str | Path | None = None, **overrides) -> TrainConfig:
         raise ValueError(f"unknown critic {cfg.critic!r}: {' | '.join(CRITICS)}")
     if cfg.critic == "privileged" and cfg.precision == "fp16":
         raise ValueError("a privileged critic trains in fp32 or bf16 (no loss scaler of its own)")
+    if cfg.kind_weight < 0 or cfg.kind_weight_max < 1:
+        raise ValueError("kind_weight must be 0 (off) or more, kind_weight_max 1 or more")
     if cfg.shaping < 0:
         raise ValueError(f"shaping must be 0 (off) or more, not {cfg.shaping}")
     if cfg.micro_batch < 0:
