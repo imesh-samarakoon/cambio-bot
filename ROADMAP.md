@@ -288,7 +288,12 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
     GAE it is the same as measuring advantages from V - shaping x total instead of V, so it
     helps only through lambda < 1: a decision that drops the total is credited at once (tests
     hold the invariance: at lambda 1 shaping adds a function of the state only). Runs:
-    `configs/train/shaping/` (0.05, slam-open and standard, seed 0). Result: to come.
+    `configs/train/shaping/` (0.05, slam-open and standard, seed 0). Result: much weaker
+    (standard 0.68 vs careful, ladder 978 vs 1135 / 1183; slam-open 0.47 vs 0.26, still no
+    known slams): it learned to call Cambio at once (9 decisions a game vs 29). Under GAE the
+    shaping is the baseline V - 0.05 x total, too low for every poor hand, so ending the game
+    early looks good; a consistent baseline would cancel it. Off by default; rewarding the fall
+    in total without the end term would change the objective (the user's call).
     (b) built, per the user (2026-12-26): a decision's kind is its phase, and a slam window
     where the player knows a match is a kind of its own (per phase alone would down-weight slam
     windows, ~a third of slam-open's decisions); `kind_weight` (the exponent on the kind's
