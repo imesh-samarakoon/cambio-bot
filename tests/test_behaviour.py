@@ -67,3 +67,52 @@ def test_keep_check_plays_the_arenas_tables():
     rec = keep_check(CarefulAgent(RULES), CarefulAgent(RULES), RULES, sizes=(2,),
                      games_per_size=30)
     assert len(rec) > 0 and all(0 <= x <= 3 for x in rec.left)
+
+
+# --- the slam check (ROADMAP 3.21) -------------------------------------------------------------
+
+def test_careful_slams_what_it_knows_never_blind_and_keeps_its_red_kings():
+    from cambio.eval.behaviour import low_table, slam_check
+
+    rec = slam_check(CarefulAgent(RULES), CarefulAgent(RULES), RULES, sizes=(2,),
+                     games_per_size=300)
+    assert rec.games == 300 and rec.windows > 0
+    assert rec.known_own > 0 and rec.blind_own == rec.blind_opp == rec.wrong_known == 0
+    table = low_table(rec)
+    # careful never slams a red king and always a known joker (ROADMAP 3.21)
+    assert all(p == 0.0 for (v, _), (p, _) in table.items() if v == -1)
+    assert all(p == 1.0 for (v, _), (p, _) in table.items() if v == 0)
+
+
+class SlamFirst(Agent):
+    """Careful, except that in every slam window it slams its own first card; counts what it
+    did."""
+
+    def __init__(self, rules):
+        self.inner, self.windows, self.slams = CarefulAgent(rules), 0, 0
+
+    def act_batch(self, views, ctx):
+        acts = self.inner.act_batch(views, ctx)
+        out = []
+        for v, a in zip(views, acts, strict=True):
+            if v.phase == Phase.SNAP:
+                self.windows += 1
+                first = next((s for s, occ in enumerate(v.occupied[0]) if occ), None)
+                if first is not None:
+                    a = A.slot_action(0, first)
+                    self.slams += 1
+            out.append(a)
+        return out
+
+
+def test_every_slam_window_and_slam_is_counted_once_blind_or_known():
+    from cambio.eval.behaviour import format_slams, slam_check
+
+    rules = load_rules("slam-open")
+    agent = SlamFirst(rules)
+    rec = slam_check(agent, CarefulAgent(rules), rules, sizes=(2,), games_per_size=100)
+    assert rec.windows == agent.windows
+    slams = rec.known_own + rec.known_opp + rec.blind_own + rec.blind_opp + rec.wrong_known
+    assert slams == agent.slams and rec.known_opp == rec.blind_opp == 0
+    assert 0 < rec.blind_right < rec.blind_own       # blind slams are sometimes right
+    assert "blind slams: own" in format_slams("slam-first", rec)

@@ -280,7 +280,10 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
     knows it and would slam it (then give you a worse card); otherwise keep it. P(slam it) by
     whether an opponent has seen that card (the engine's seen-by marks), as `cambio keep` does
     for keeping. careful gets it half right: it never slams a red king, always a known joker,
-    and ignores who has seen it.
+    and ignores who has seen it. The yardstick, built first: `cambio slams` (per game: slam
+    windows, slams of a card it knew, blind slams and how often right, missed matches; and the
+    edge case, by whether an opponent knows the card, from its memory). slam-open-net64x2 @680:
+    0.22 known slams, 0.95 missed, no blind slams; careful 1.58 known, 0.21 missed.
 
 ## Phase 4: variations of optimal play
 
