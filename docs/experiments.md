@@ -25,7 +25,7 @@ config); `base` and `base-trial` predate it, and their commit is the one recorde
   `kind_weight: 0.5` instead of shaping; seed 0, 750 iterations.
 - **Result:** to come.
 
-## 2026-12-26 · shaped rewards (ROADMAP 3.21a): result to come
+## 2026-12-26 · shaped rewards (ROADMAP 3.21a): it learns to call Cambio at once; much weaker
 
 - **Question:** slam-open's net learned to pass every slam window, even with a known match
   (0.26 vs careful): one valuable decision, drowned in a noisy game result. Does crediting each
@@ -42,7 +42,35 @@ config); `base` and `base-trial` predate it, and their commit is the one recorde
 - **Config:** `configs/train/shaping/open.yml` (slam-open-net64x2 + shaping 0.05) and
   `standard.yml` (sweep-1v1-net64x2 + shaping 0.05), seed 0, 750 iterations. Judged by careful
   (under each run's rules), `cambio slams`, and for standard the ladder beside the 64x2 seeds.
-- **Result:** to come.
+- **Run:** commit 20ee62c, 22:02-22:27 (both runs).
+- **Result** (2 players; careful 4,000 games under each run's rules, ±0.01; `cambio slams` 2,000):
+
+  | | vs careful | its final total / careful's | decisions a game (last 50 iters) | known slams a game | ladder |
+  |---|---|---|---|---|---|
+  | **standard, shaped** | **0.68** | 17.5 / 13.5 | 9.0 | 0.31 | **978** |
+  | standard, plain (64x2 seeds) | 0.96 / 1.09 | | 29.1 (seed 0) | | 1135 / 1183 |
+  | **slam-open, shaped** | **0.47** | 23.1 / 15.9 | 11.8 | 0.00 | |
+  | slam-open, plain | 0.26 | 12.2 / 4.5 (@680) | 48.0 | 0.22 | |
+
+  careful slams 1.55 known cards a game in both games. The shaped slam-open net is offered 3.0
+  slam windows a game (the plain one 10.4) and slams blind 0.15 a game (right 5%).
+- **What it means:**
+  - **It learned to end games at once:** a third of the decisions a game, calling Cambio with a
+    poor hand. On slam-open that beats the plain net (0.47 vs 0.26) only because it plays fewer
+    of the windows it was failing at; it still slams no card it knows.
+  - **Why: potential-based shaping is a change of baseline, and here a biased one.** With
+    potential 0 at the end, a decision's shaped TD error is (V' + potential') - (V + potential):
+    the same as the real game measured from W = V - 0.05 x total. The value head learns the real
+    outcome, not W, so W is too low for every poor hand by 0.05 x its total (~1 share at a total
+    of 20, the whole reward's range). Ending the game swaps W for the real result, so under
+    GAE's lambda < 1 calling Cambio on a poor hand looks far better than it is. The best play is
+    unchanged only for full returns (lambda 1), and there shaping adds a function of the state
+    alone and does nothing. A critic that learned the shaped value (V + 0.05 x total) would
+    cancel the shaping exactly. Either way, potential-based shaping cannot speed up learning in
+    this setup; it can only bias the baseline.
+  - **Kept as an option, off by default.** Rewarding the fall in total without the end-of-game
+    term would credit slams at once, but it changes the objective (a low final total counts on
+    its own, beside the result): the user's call, since 3.21 asked for the best play unchanged.
 
 ## 2026-12-26 · a privileged critic (ROADMAP 3.20): a little sharper baseline, a gain within the seed spread
 
