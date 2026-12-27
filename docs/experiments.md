@@ -5,7 +5,7 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
-## 2026-12-26 · bigger batches (ROADMAP 3.17): 64x2, 4x games and minibatch, queued
+## 2026-12-26 · bigger batches (ROADMAP 3.17): faster, smoother learning; the end within the seed spread
 
 - **Question (the user's):** is the noisy signal from a lucky game what limits learning?
 - **Config:** `configs/train/batch/net64x2-g3072.yml`: the 1v1 base at 64x2 (standard rules),
@@ -22,7 +22,31 @@ config); `base` and `base-trial` predate it, and their commit is the one recorde
   now stays in host memory and each piece moves to the GPU as it is used, and MPS's cache is
   emptied after each update: a full-size update peaks at 1.1 GB of GPU memory (10.7 s).
   Restarted from scratch again.
-- **Result:** to come.
+- **Run:** commit 5b7134e, 17:22-19:39 (~11 s an iteration; the update 13 s at the longest
+  games, the rollouts ~4 s).
+- **Result** (2 players):
+
+  | | careful (4,000, ±0.02) | duplicate (5,000 deals, ±0.01) | ladder @450 | ladder @750 |
+  |---|---|---|---|---|
+  | **64x2, 4x batch** | **1.12** | **1.15** | **1180** | 1192 |
+  | 64x2 seed 0 | 0.96 | 0.98 | 1131 | 1133 |
+  | 64x2 seed 1 | 1.09 | 1.09 | 1151 | 1201 |
+  | 128x4 seeds 0 / 1 | 1.10 / 1.06 | 1.12 / 1.09 | | 1183 / 1160 (sweep ladder) |
+
+  Training's quick check against careful, blocks of iterations, 4x batch vs the 64x2 seeds:
+  110-200 0.84 vs 0.72 / 0.72; 310-400 1.06 vs 0.93 / 0.89; 510-600 1.13 vs 0.90 / 1.01.
+  The value head's loss is unchanged (0.67, as the standard runs).
+- **What it means:**
+  - **Halving the gradient noise speeds learning and steadies it** (ahead of both 64x2 seeds
+    from the first checks to ~iteration 600, with no mid-run stall), **but the end is within
+    the seed spread:** 1.12 vs the better seed's 1.09, ladder 1192 vs 1201. Not "clearly
+    past 1.09": noise is a small part of the limit, not most of it.
+  - **Not worth it for compute:** it plays 4x the games. At the standard runs' total
+    (576,000 games, its iteration ~188) it was at ~0.84; in wall time 2 h 17 min against
+    ~35 min.
+  - **For the plan:** 3.18-3.19 (duplicate draws, a paired baseline) attack the same noise
+    and look less promising. The value head explains no more with 4x the data, which points
+    at what it can see: 3.20 (a privileged critic) next, and 3.21 for rare decisions.
 
 ## 2026-12-26 · slamming open to everyone (the `slam-open` preset): the network learns never to slam, 0.26 vs careful
 

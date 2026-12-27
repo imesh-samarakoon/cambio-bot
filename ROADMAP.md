@@ -226,13 +226,16 @@ results a lot, but not what a fair player can reach.
     with careful (or the net) for every seat, take the move with the best mean result. No
     training. If even that is ~1.1 vs careful, the fair ceiling is low (luck); at 1.3 or more,
     the skill is there and training is not reaching it. 3.6's search covered kings only.
-17. **Bigger batches: is noise the limit?** (the user's call, 2026-12-26, ahead of duplicate
+17. [x] **Bigger batches: is noise the limit?** (the user's call, 2026-12-26, ahead of duplicate
     draws.) Train the 1v1 64x2 with 4x the games per iteration (3,072) and a 4x minibatch
     (16,384), so the number of optimizer steps is unchanged and each averages over four times
     the samples: half the gradient noise, the same lr (3e-4) and 750 iterations. Compared with
     the standard 64x2 (0.96 / 1.09 vs careful, two seeds). Clearly higher (well past 1.09):
     noise limits learning, and 18-19 are worth building; about the same: it does not. One seed
-    first; a second if it lands near the seed spread.
+    first; a second if it lands near the seed spread. Result: faster and steadier learning
+    (ahead of both 64x2 seeds until ~600), but the end within the seed spread: careful 1.12 vs
+    1.09, ladder 1192 vs 1201; the value loss unchanged. Noise is a small part of the limit;
+    4x the games is not worth it. 18-19 deprioritised; 20 next.
 18. **Duplicate draws.** Hold the draws fixed too: each seat draws from its own stream of the
     shuffled deck (the k-th card a seat draws is the same in every rotation), so a duplicate
     pair differs only in decisions. How much of the luck the draws carry (kappa again); a
