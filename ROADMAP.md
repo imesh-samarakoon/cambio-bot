@@ -289,6 +289,12 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
     helps only through lambda < 1: a decision that drops the total is credited at once (tests
     hold the invariance: at lambda 1 shaping adds a function of the state only). Runs:
     `configs/train/shaping/` (0.05, slam-open and standard, seed 0). Result: to come.
+    (b) built, per the user (2026-12-26): a decision's kind is its phase, and a slam window
+    where the player knows a match is a kind of its own (per phase alone would down-weight slam
+    windows, ~a third of slam-open's decisions); `kind_weight` (the exponent on the kind's
+    share, mean 1, cap `kind_weight_max` 10). Known-match windows are ~10% of slam-open's
+    decisions, so at 0.5 they get ~1.8x a blind window's weight, while powers and kings get
+    5-10x. Runs: `configs/train/kinds/` (0.5, both rules). Result: to come.
 
 ## Phase 4: variations of optimal play
 

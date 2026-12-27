@@ -141,3 +141,83 @@ def test_rollouts_record_the_totals_for_shaping_without_belief_heads():
     assert "totals" in shaped and "totals" not in plain
     assert (shaped["action"] == plain["action"]).all()
     assert not (shaped["adv"] == plain["adv"]).all()
+
+
+# --- weights by decision kind (ROADMAP 3.21b) --------------------------------------------------
+
+def _kinds(rules_name, n_games=60):
+    import numpy as np
+    import torch
+
+    from cambio.agents.careful import CarefulAgent
+    from cambio.agents.neural import NeuralAgent
+    from cambio.env.runner import play
+    from cambio.game import Game, load_rules
+    from cambio.nn.model import CambioNet, NetConfig
+
+    rules = load_rules(rules_name)
+    torch.manual_seed(0)
+    agent = NeuralAgent(CambioNet(NetConfig(d_model=16, layers=1, heads=2)), rules.values,
+                        record=True, seed=0, kinds=True)
+    games = [Game(rules, 2, seed=i) for i in range(n_games)]
+    play(games, [[agent, CarefulAgent(rules)] for _ in games])
+    phase = np.concatenate([b["glob"] for b in agent.buffer])
+    kind = np.concatenate([b["kind"] for b in agent.buffer])
+    return phase, kind
+
+
+def test_a_slam_window_with_a_known_match_is_a_kind_of_its_own():
+    from cambio.agents.neural import N_KINDS
+    from cambio.env.encode import _G
+    from cambio.game.engine import N_PHASES, Phase
+
+    for rules, both in (("standard", False), ("slam-open", True)):
+        glob, kind = _kinds(rules)
+        phase = glob[:, _G["phase"]:_G["phase"] + N_PHASES].argmax(1)
+        snap = phase == Phase.SNAP
+        assert ((kind == N_KINDS - 1) <= snap).all()                 # only in slam windows
+        assert (kind[~snap] == phase[~snap]).all()                   # else the phase
+        known = (kind[snap] == N_KINDS - 1).mean()
+        if both:   # every window is offered: most hold no known match
+            assert 0 < known < 0.5
+        else:      # only a player who knows a match is offered one
+            assert known == 1.0
+
+
+def test_kind_weights_are_inverse_shares_to_a_power_with_mean_one_and_a_cap():
+    import torch
+
+    from cambio.train.config import TrainConfig
+    from cambio.train.ppo import kind_weights
+
+    k = torch.tensor([0, 0, 0, 1])
+    w = kind_weights(k, TrainConfig(kind_weight=1.0))
+    torch.testing.assert_close(w, torch.tensor([2 / 3, 2 / 3, 2 / 3, 2.0]))
+    w = kind_weights(k, TrainConfig(kind_weight=0.5))
+    assert w[3] / w[0] == pytest.approx(3 ** 0.5)
+    assert kind_weights(k, TrainConfig(kind_weight=1.0, kind_weight_max=1.5)).max() == 1.5
+
+
+def test_an_update_with_kind_weights_differs_and_rollouts_record_kinds():
+    import torch
+
+    from cambio.nn.model import CambioNet, NetConfig
+    from cambio.train import rollout
+    from cambio.train.config import TrainConfig
+    from cambio.train.ppo import _cpu_state, ppo_update
+
+    net = NetConfig(d_model=16, layers=1, heads=2)
+    cfg = TrainConfig(players=[2], net=net, rules="slam-open", kind_weight=1.0)
+    task_cfg = {**cfg.as_dict(), "net": net.__dict__}
+    w = _cpu_state(CambioNet(net))
+    b = rollout.collect({"cfg": task_cfg, "weights": w, "games": 8, "seed": 2})
+    assert len(b["kind"]) == len(b["action"])
+    after = []
+    for kw in (0.0, 1.0):
+        torch.manual_seed(1)
+        model = CambioNet(net)
+        model.load_state_dict(w)
+        opt = torch.optim.SGD(model.parameters(), lr=0.1)
+        ppo_update(model, opt, b, TrainConfig(epochs=1, kind_weight=kw), "cpu")
+        after.append(model.state_dict())
+    assert any(not torch.equal(after[0][k], after[1][k]) for k in after[0])

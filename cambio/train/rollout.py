@@ -43,7 +43,8 @@ def collect(task: dict) -> dict:
         critic.eval()
     learner = NeuralAgent(net, rules.values, record=True, discard_counts=cfg["discard_counts"],
                           seed=task["seed"],
-                          targets=net.cfg.belief or cfg.get("shaping", 0) > 0, critic=critic)
+                          targets=net.cfg.belief or cfg.get("shaping", 0) > 0, critic=critic,
+                          kinds=cfg.get("kind_weight", 0) > 0)
     opp = None
     if isinstance(task.get("opponent"), str):   # a fixed opponent by spec: careful, x.pt, ...
         opp = make_agent(task["opponent"], rules, seed=task["seed"] + 1)

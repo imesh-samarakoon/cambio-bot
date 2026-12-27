@@ -16,8 +16,25 @@ import torch
 
 from cambio.agents.base import Agent
 from cambio.env.encode import encode_batch, truth
-from cambio.game.engine import View
+from cambio.game import Game
+from cambio.game import actions as A
+from cambio.game.engine import N_PHASES, Phase, View
 from cambio.nn.model import CambioNet
+
+N_KINDS = N_PHASES + 1   # every phase, and a slam window where it knows a match (ROADMAP 3.21b)
+
+
+def decision_kind(g: Game, p: int) -> int:
+    """The kind of decision seat ``p`` faces in ``g``, from what it knows: its phase, except that a
+    slam window where its memory holds a card it may slam (a match) is a kind of its own,
+    ``N_PHASES``: the rare window where slamming is usually right."""
+    if g.phase == Phase.SNAP:
+        legal = set(g.legal_actions())
+        for (o, s), c in g.mem[p].items():
+            if (g.rules.snap_key(c) == g.snap_key
+                    and A.slot_action((o - p) % g.n, s) in legal):
+                return N_PHASES
+    return int(g.phase)
 
 
 class NeuralAgent(Agent):
@@ -25,6 +42,7 @@ class NeuralAgent(Agent):
         self, model: CambioNet, values, greedy: bool = False, record: bool = False,
         discard_counts: bool = True, name: str = "neural", seed: int | None = None,
         annotate: bool = False, targets: bool = False, critic: CambioNet | None = None,
+        kinds: bool = False,
     ):
         self.model = model
         self.values = values
@@ -37,6 +55,7 @@ class NeuralAgent(Agent):
         self.last_info: list[dict] = []
         self.targets = targets  # record the belief heads' targets too (needs the games: bind)
         self.critic = critic
+        self.kinds = kinds  # record each decision's kind (decision_kind; needs the games: bind)
         self.games = None
 
     def bind(self, games) -> None:
@@ -87,6 +106,11 @@ class NeuralAgent(Agent):
                 t = [truth(self.games[gi], seat, self.values) for gi, seat in ctx]
                 rec["cards"] = np.stack([c for c, _ in t])
                 rec["totals"] = np.stack([x for _, x in t])
+            if self.kinds:
+                if self.games is None:
+                    raise RuntimeError("decision kinds need the games: play through the runner")
+                rec["kind"] = np.asarray([decision_kind(self.games[gi], seat) for gi, seat in ctx],
+                                         dtype=np.int64)
             if self.critic is not None:
                 _, cv = self.critic(*inputs, true_cards=torch.from_numpy(rec["cards"]))
                 rec["value"] = torch.softmax(cv, -1)[:, 0].numpy()
