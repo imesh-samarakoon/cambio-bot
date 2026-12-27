@@ -302,7 +302,9 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
     windows, ~a third of slam-open's decisions); `kind_weight` (the exponent on the kind's
     share, mean 1, cap `kind_weight_max` 10). Known-match windows are ~10% of slam-open's
     decisions, so at 0.5 they get ~1.8x a blind window's weight, while powers and kings get
-    5-10x. Runs: `configs/train/kinds/` (0.5, both rules). Result: to come.
+    5-10x. Runs: `configs/train/kinds/` (0.5, both rules). Result: no change on the standard
+    game (0.97, ladder 1125 vs 1135 / 1183); slam-open 0.41 vs 0.26 but still no known slams
+    (1.67 missed a game): it wins with longer games, not by slamming. Off by default.
 
 ## Phase 4: variations of optimal play
 
