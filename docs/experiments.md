@@ -102,7 +102,13 @@ config); `base` and `base-trial` predate it, and their commit is the one recorde
     shaping is on it trails (it optimises a low total, not the result); once it is off it
     climbs past both plain seeds.
   - **Used in the overnight 128x4 run** (my call, flagged), off at its iteration 500.
-  - slam-open: result to come (after the 128x4 run).
+  - **slam-open: 0.50 vs careful (4,000 games), and still no known slams.** Better than the
+    plain slam-open net (0.26) and the other fixes (potential shaping 0.47, kind weights 0.41),
+    but 0.00 slams of a card it knew and 1.50 missed matches a game (careful 1.55 known, 0.20
+    missed); it never slams a known joker either. Games stay long (49 decisions at the end).
+    So the early credit did not leave a slamming habit once it was taken away: in slam-open,
+    where everyone is offered every window, passing wins out. (The queue's standard ladder did
+    not run, a bug in the queue script with a single config; it was not needed here.)
 
 ## 2026-12-26 · weights by decision kind (ROADMAP 3.21b): no change; still no slams on slam-open
 
