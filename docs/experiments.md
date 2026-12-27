@@ -5,6 +5,21 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-26 · shaping by the fall in total, first half only (the user's variant of 3.21a): result to come
+
+- **Question (the user's):** credit slams at once early in training, then take the credit away
+  halfway so the real objective alone shapes the finished player: does the early credit teach
+  slamming (and stop slam-open's collapse) without leaving the bias in?
+- **What changed:** `shaping_kind: fall`: each decision earns 0.05 x its seat's fall in true
+  hand total by its next decision, and the last one the fall up to the game's end (the
+  potential at the end is -0.05 x the final total, not 0). No pull towards ending a poor hand's
+  game (3.21a's failure), at the price of a changed objective while it is on: the shaped return
+  adds 0.05 x (total at the first decision - final total). `shaping_until: 0.5`: off from the
+  halfway iteration (`scheduled`; the metrics log `shaping`).
+- **Config:** `configs/train/shaping/open-fall-half.yml` and `standard-fall-half.yml`, seed 0,
+  750 iterations (shaping for iterations 1-375).
+- **Result:** to come.
+
 ## 2026-12-26 · weights by decision kind (ROADMAP 3.21b): result to come
 
 - **Question:** do rare kinds of decision learn better when common ones do not drown them in

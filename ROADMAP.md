@@ -293,7 +293,10 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
     known slams): it learned to call Cambio at once (9 decisions a game vs 29). Under GAE the
     shaping is the baseline V - 0.05 x total, too low for every poor hand, so ending the game
     early looks good; a consistent baseline would cancel it. Off by default; rewarding the fall
-    in total without the end term would change the objective (the user's call).
+    in total without the end term would change the objective (the user's call). The user's
+    call (2026-12-26): try it, for the first half of a run only (`shaping_kind: fall`,
+    `shaping_until: 0.5`), so slams are credited at once early and the real objective alone
+    decides the end. Runs: `configs/train/shaping/*-fall-half.yml`. Result: to come.
     (b) built, per the user (2026-12-26): a decision's kind is its phase, and a slam window
     where the player knows a match is a kind of its own (per phase alone would down-weight slam
     windows, ~a third of slam-open's decisions); `kind_weight` (the exponent on the kind's

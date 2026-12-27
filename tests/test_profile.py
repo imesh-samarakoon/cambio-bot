@@ -147,7 +147,7 @@ def test_profile_command(tmp_path, capsys):
 
 def test_schedules_decay_linearly_to_their_final_value():
     cfg = TrainConfig(lr=1e-3, lr_final=1e-4, entropy=0.01)
-    assert cfg.scheduled(0.0) == {"lr": 1e-3, "entropy": 0.01}
+    assert cfg.scheduled(0.0) == {"lr": 1e-3, "entropy": 0.01, "shaping": 0.0}
     assert abs(cfg.scheduled(0.5)["lr"] - 5.5e-4) < 1e-12
     assert abs(cfg.scheduled(1.0)["lr"] - 1e-4) < 1e-12
     assert cfg.scheduled(1.0)["entropy"] == 0.01  # no entropy_final: constant

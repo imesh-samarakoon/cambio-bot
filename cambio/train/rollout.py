@@ -69,7 +69,8 @@ def collect(task: dict) -> dict:
             seats.append([learner] * n)
     play(games, seats)
     out = _to_batch(learner.buffer, games, cfg["gae_lambda"], cfg.get("reward", "win"),
-                    cfg.get("margin_temp", 5.0), cfg.get("shaping", 0.0))
+                    cfg.get("margin_temp", 5.0), cfg.get("shaping", 0.0),
+                    cfg.get("shaping_kind", "potential"))
     # how the learner fared against the snapshot: its mean head-to-head chance per league game
     xs = [head_to_head(games[i].shares[me], games[i].n) for i, me in league]
     out["league_x"] = np.asarray([sum(xs) / len(xs) if xs else 0.0])
@@ -105,13 +106,16 @@ def outcome(g: Game, kind: str = "win", temp: float = 5.0) -> list[float]:
 
 
 def _to_batch(buffer: list[dict], games: list[Game], lam: float, kind: str = "win",
-              temp: float = 5.0, shaping: float = 0.0) -> dict:
+              temp: float = 5.0, shaping: float = 0.0, shaping_kind: str = "potential") -> dict:
     """Every decision's advantage (GAE over each seat's own decisions) and value target. With
     ``shaping`` each step also earns potential(next) - potential(now), potential = -shaping x
     the seat's true hand total at its decision and 0 once the game is over (ROADMAP 3.21a):
     potential-based, so every seat's shaped return differs from its real one by a constant of
-    the deal, and the best play is unchanged (Ng et al. 1999). The value target stays the real
-    outcome."""
+    the deal, and the best play is unchanged (Ng et al. 1999). ``shaping_kind`` "fall": the
+    potential at the end is -shaping x the seat's final total instead of 0, so the last decision
+    is credited with the fall up to the end too: no pull towards ending a poor hand's game, and a
+    changed objective (the shaped return adds shaping x (total at its first decision - final
+    total)). The value target stays the real outcome."""
     cat = {k: np.concatenate([b[k] for b in buffer]) for k in buffer[0]}
     if shaping and "totals" not in cat:
         raise ValueError("shaping needs each decision's true totals: record targets")
@@ -131,12 +135,13 @@ def _to_batch(buffer: list[dict], games: list[Game], lam: float, kind: str = "wi
         rel = [won[(seat + r) % g.n] for r in range(g.n)]
         shares[idx, : g.n] = rel
         reward = rel[0]
+        end = -shaping * g.scores[seat] if shaping and shaping_kind == "fall" else 0.0
         last = 0.0
         for k in range(len(idx) - 1, -1, -1):
             i = idx[k]
             last_step = k == len(idx) - 1
             nxt = reward if last_step else value[idx[k + 1]]
-            shaped = (0.0 if last_step else pot[idx[k + 1]]) - pot[i]
+            shaped = (end if last_step else pot[idx[k + 1]]) - pot[i]
             delta = nxt + shaped - value[i]
             last = delta + lam * last if k < len(idx) - 1 else delta
             adv[i] = last
