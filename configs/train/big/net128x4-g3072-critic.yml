@@ -1,5 +1,5 @@
 # The user's overnight push (2026-12-27): the 1v1 base at 128 x 4, 1,000 iterations, 4x the games
-# per iteration (3,072, as 3.17) and the privileged critic (3.20). Compared with the 1v1 sweep's
+# per iteration (3,072, as 3.17), the privileged critic (3.20) and first-half shaping. Compared with the 1v1 sweep's
 # 128x4 (750 iterations at 768 games: careful 1.10 / 1.06) and the 64x2 runs.
 name: big-net128x4-g3072-critic
 seed: 0
@@ -23,3 +23,6 @@ sample_games: 10        # self-play games saved for `cambio review`, evenly spac
 sample_same_deal: false
 reward: margin          # win | rank | margin (ROADMAP 3.5); margin_temp 5
 critic: privileged      # ROADMAP 3.20: the baseline also reads every true card
+shaping: 0.05           # the user's first-half variant of 3.21a: credit each decision with
+shaping_kind: fall      # 0.05 x its fall in true total (to the end for the last), for iterations
+shaping_until: 0.5      # 1-500; then the real objective alone (64x2: 1.09, slams all it knows)
