@@ -45,6 +45,9 @@ class NetConfig:
     # turns (the original), an int that many (encode.hist_turns)
     history: bool | int = False
     king_pointer: bool = False  # the king's swap also scored on its two cards' tokens (3.8)
+    # a privileged critic (3.20): slot tokens also read the true card at each position (one-hot
+    # class, from encode.truth); training only, its value head the baseline, never played
+    privileged: bool = False
 
 
 class CambioNet(nn.Module):
@@ -52,7 +55,8 @@ class CambioNet(nn.Module):
         super().__init__()
         self.cfg = cfg = cfg or NetConfig()
         d = cfg.d_model
-        self.slot_in = nn.Linear(SLOT_DIM + hist_dim(cfg.history), d)
+        self.slot_in = nn.Linear(
+            SLOT_DIM + hist_dim(cfg.history) + (cards.N_CLASSES if cfg.privileged else 0), d)
         self.glob_in = nn.Linear(GLOBAL_DIM, d)
         self.seat_emb = nn.Parameter(torch.randn(A.MAX_SEATS, 1, d) * 0.02)
         self.slot_emb = nn.Parameter(torch.randn(1, A.MAX_SLOTS, d) * 0.02)
@@ -106,14 +110,21 @@ class CambioNet(nn.Module):
         return torch.cat(out)[torch.argsort(rows)]
 
     def forward(self, slots, glob, mask, n_players, return_hidden: bool = False,
-                return_belief: bool = False):
+                return_belief: bool = False, true_cards=None):
         """-> (masked policy logits [B, N_ACTIONS], value logits [B, MAX_SEATS] masked).
         ``return_hidden`` adds the trunk's output [B, 1 + N_TOKENS, d] (zeros where skipped);
         ``return_belief`` (a belief net) adds (card class logits [B, N_TOKENS, N_CLASSES],
-        predicted totals / 10 [B, MAX_SEATS])."""
+        predicted totals / 10 [B, MAX_SEATS]). ``true_cards``: a privileged net's true card class
+        at every position [B, N_TOKENS] (-1: none), as ``encode.truth`` lays it out."""
         b = slots.shape[0]
         pos = (self.seat_emb + self.slot_emb).reshape(1, N_TOKENS, -1)
-        tokens = self.slot_in(slots) + pos
+        inp = slots
+        if self.cfg.privileged:
+            if true_cards is None:
+                raise ValueError("a privileged net reads the true cards: pass true_cards=")
+            onehot = nn.functional.one_hot(true_cards.clamp(min=0), cards.N_CLASSES)
+            inp = torch.cat([slots, onehot.to(slots.dtype) * (true_cards >= 0).unsqueeze(-1)], -1)
+        tokens = self.slot_in(inp) + pos
         skip = self.skipped(slots, n_players)                                # [B, N_TOKENS]
         king = slots[..., [S_SEL, S_LOOK]] if self.cfg.king_pointer else None  # [B, N, 2]
         order = None
@@ -182,7 +193,8 @@ def load(path, map_location="cpu") -> tuple[CambioNet, dict]:
                          f"{ckpt['stamp']['commit']}")
     # saved before skip_empty existed: every slot of a present seat attended; before king_pointer,
     # the belief heads or the move history: without them
-    old = {"skip_empty": False, "king_pointer": False, "belief": False, "history": False}
+    old = {"skip_empty": False, "king_pointer": False, "belief": False, "history": False,
+           "privileged": False}
     model = CambioNet(NetConfig(**{**old, **ckpt["config"]}))
     try:
         model.load_state_dict(ckpt["state"])

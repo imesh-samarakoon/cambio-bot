@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 
 import yaml
@@ -47,6 +47,11 @@ class TrainConfig:
     lr_final: float | None = None
     entropy_final: float | None = None
     value_coef: float = 0.5
+    # the baseline advantages are measured from (ROADMAP 3.20): shared, the network's own value
+    # head (it sees what the player sees); privileged, a critic of its own (the policy's shape,
+    # its own optimizer) that also reads every true card. Training only: never played or saved
+    # into play; the network's own value head still trains, so its loss stays comparable
+    critic: str = "shared"
     # belief heads (net.belief, ROADMAP 3.10): the loss weight of predicting every hidden card's
     # class (cross-entropy, cards the player does not know) and every seat's total (squared error
     # on total / 10)
@@ -109,8 +114,14 @@ class TrainConfig:
     def as_dict(self) -> dict:
         return asdict(self)
 
+    def critic_net(self) -> NetConfig:
+        """A privileged critic's network: the policy's trunk shape and inputs, plus the true cards;
+        no belief heads or king pointer (only its value head is read)."""
+        return replace(self.net, belief=False, king_pointer=False, privileged=True)
+
 
 PRECISIONS = ("fp32", "fp16", "bf16")
+CRITICS = ("shared", "privileged")
 
 
 def load_config(path: str | Path | None = None, **overrides) -> TrainConfig:
@@ -127,6 +138,10 @@ def load_config(path: str | Path | None = None, **overrides) -> TrainConfig:
         raise ValueError(f"unknown reward {cfg.reward!r}: win | rank | margin")
     if cfg.precision not in PRECISIONS:
         raise ValueError(f"unknown precision {cfg.precision!r}: {' | '.join(PRECISIONS)}")
+    if cfg.critic not in CRITICS:
+        raise ValueError(f"unknown critic {cfg.critic!r}: {' | '.join(CRITICS)}")
+    if cfg.critic == "privileged" and cfg.precision == "fp16":
+        raise ValueError("a privileged critic trains in fp32 or bf16 (no loss scaler of its own)")
     if cfg.micro_batch < 0:
         raise ValueError(f"micro_batch must be 0 (all) or more, not {cfg.micro_batch}")
     if cfg.trunk_rows < 0:

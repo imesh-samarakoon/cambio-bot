@@ -2,7 +2,8 @@
 
 Each worker gets the learner's weights (and maybe one past snapshot), plays its share of games
 with batched inference, and returns every learner decision with its advantage and the final
-win shares seen from the deciding seat (the value target).
+win shares seen from the deciding seat (the value target). With a privileged critic's weights
+(``task["critic"]``) the advantages are measured from its values, not the network's own.
 """
 
 from __future__ import annotations
@@ -35,8 +36,13 @@ def collect(task: dict) -> dict:
     net = CambioNet(NetConfig(**cfg["net"]))
     net.load_state_dict(task["weights"])
     net.eval()
+    critic = None
+    if task.get("critic") is not None:   # a privileged critic (3.20): the baseline, from the truth
+        critic = CambioNet(NetConfig(**cfg["critic_net"]))
+        critic.load_state_dict(task["critic"])
+        critic.eval()
     learner = NeuralAgent(net, rules.values, record=True, discard_counts=cfg["discard_counts"],
-                          seed=task["seed"], targets=net.cfg.belief)
+                          seed=task["seed"], targets=net.cfg.belief, critic=critic)
     opp = None
     if isinstance(task.get("opponent"), str):   # a fixed opponent by spec: careful, x.pt, ...
         opp = make_agent(task["opponent"], rules, seed=task["seed"] + 1)

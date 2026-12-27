@@ -259,7 +259,10 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
     for the belief heads) as extra inputs to a critic of its own, while the policy still acts
     on its own view (as in Suphx, OpenAI Five, AlphaStar). Nothing of it is used in play or
     evaluation. Judged by the value loss (how much the baseline explains) and by strength
-    (careful, ladder) at the same iterations, on two seeds.
+    (careful, ladder) at the same iterations, on two seeds. Built: `critic: privileged`
+    (the policy's shape, its own optimizer; the network's own value head still trains, so its
+    loss stays comparable). Runs: `configs/train/critic/` (the 1v1 64x2, seeds 0 and 1, 750
+    iterations), against the 1v1 sweep's 64x2 (0.96 / 1.09). Result: to come.
 21. **Rare decisions.** The decisions that matter most can be a small share of all decisions
     (a slam on a known match among ~10 slam windows a game). Three fixes, each judged on
     slam-open (does it learn to slam what it knows, and to slam blind when it pays?) and on

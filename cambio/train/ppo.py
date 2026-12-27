@@ -167,29 +167,44 @@ def _loss(model, t: dict, idx, cfg: TrainConfig, belief: bool, w=(1.0, 1.0, 1.0)
     return loss, parts
 
 
+def critic_loss(critic, t: dict, idx) -> torch.Tensor:
+    """A privileged critic's value loss over rows ``idx``: the cross-entropy of its win shares,
+    from the player's inputs and the true cards, against what each seat earned."""
+    _, vlogits = critic(t["slots"][idx], t["glob"][idx], t["mask"][idx], t["n"][idx],
+                        true_cards=t["cards"][idx])
+    return -(t["shares"][idx] * torch.log_softmax(vlogits, -1).clamp(min=-30)).sum(-1).mean()
+
+
 def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device, lap=_nolap,
-               scaler: torch.amp.GradScaler | None = None) -> dict:
+               scaler: torch.amp.GradScaler | None = None, critic=None, critic_opt=None) -> dict:
     """Clipped PPO over ``batch``. ``lap(section)`` is called as each section of a minibatch ends
     (``cambio profile`` times them; training passes nothing). ``scaler``: the loss scaler for
-    ``cfg.precision`` fp16, kept across updates by training (a fresh one if none).
+    ``cfg.precision`` fp16, kept across updates by training (a fresh one if none). ``critic``
+    (with ``critic_opt``): a privileged critic (ROADMAP 3.20), fitted to the same minibatches
+    beside the network (``critic_v_loss``); the batch's advantages already come from it.
 
     With ``cfg.decoupled`` (decoupled PPO, Hilton et al. 2021) the trust region is measured from
     the weights at the start of this update (the proximal policy), not from the weights that
     played the games (the behaviour policy): with overlap those are one update older. The
     advantage is reweighted by pi_prox / pi_behav, truncated at ``cfg.max_is_weight``."""
     belief = getattr(model.cfg, "belief", False) and cfg.belief_coef > 0
+    if critic is not None and cfg.precision == "fp16":
+        raise ValueError("a privileged critic trains in fp32 or bf16")
     # with micro_batch the batch stays in host memory and each piece goes to the device as it
     # is used: a big batch (3,072 games: ~2.8 GB) does not fit beside the model on MPS
     store = torch.device("cpu") if cfg.micro_batch else device
     t = {k: torch.as_tensor(batch[k]).to(store) for k in
          ("slots", "glob", "mask", "n", "action", "logp", "adv", "shares")
-         + (("cards", "totals") if belief else ())}
+         + (("cards", "totals") if belief or critic is not None else ())}
     adv = t["adv"]
     t["adv"] = (adv - adv.mean()) / (adv.std() + 1e-8)
     m = len(adv)
     stats = {"pi_loss": 0.0, "v_loss": 0.0, "entropy": 0.0, "kl": 0.0, "clipfrac": 0.0}
     if belief:
         stats.update(card_loss=0.0, card_acc=0.0, total_loss=0.0)
+    if critic is not None:
+        stats["critic_v_loss"] = 0.0
+        critic.train()
     scaler = scaler or scaler_for(cfg, device)
     lap("to device")
     if cfg.decoupled:
@@ -209,6 +224,8 @@ def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device, lap=_nolap,
         for start in range(0, m, cfg.minibatch):
             idx = perm[start : start + cfg.minibatch]
             opt.zero_grad(set_to_none=True)
+            if critic is not None:
+                critic_opt.zero_grad(set_to_none=True)
             # one optimizer step over the minibatch, its gradient summed over pieces of at most
             # ``micro_batch`` rows (each piece's means weighted by its share of the terms):
             # the same step in less memory
@@ -229,13 +246,24 @@ def ppo_update(model, opt, batch: dict, cfg: TrainConfig, device, lap=_nolap,
                     for k, (v, wk) in parts.items():
                         stats[k] += wk * v.item()
                 lap("stats (.item)")
+                if critic is not None:
+                    with autocast(cfg, device):
+                        cl = critic_loss(critic, _rows(t, part, device), slice(None))
+                    (w[0] * cfg.value_coef * cl).backward()
+                    stats["critic_v_loss"] += w[0] * cl.item()
+                    lap("critic")
             scaler.unscale_(opt)
             torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.max_grad_norm)
             scaler.step(opt)
             scaler.update()
+            if critic is not None:
+                torch.nn.utils.clip_grad_norm_(critic.parameters(), cfg.max_grad_norm)
+                critic_opt.step()
             lap("clip + optimizer step")
             steps += 1
     model.eval()
+    if critic is not None:
+        critic.eval()
     out = {k: v / max(steps, 1) for k, v in stats.items() if k != "lag_kl"}
     if "lag_kl" in stats:
         out["lag_kl"] = stats["lag_kl"]
@@ -255,6 +283,7 @@ def train(cfg: TrainConfig, resume: str | None = None, init: str | None = None) 
     (out / "config.json").write_text(json.dumps(cfg.as_dict(), indent=2, default=str))
 
     start_iter = 0
+    ckpt = {}
     if resume:
         model, ckpt = load(resume)
         start_iter = ckpt.get("iteration", 0)
@@ -266,6 +295,15 @@ def train(cfg: TrainConfig, resume: str | None = None, init: str | None = None) 
     prepare(model.to(device).eval(), cfg)
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr)
     scaler = scaler_for(cfg, device)
+    # a privileged critic (ROADMAP 3.20): the baseline, from the true game; kept in the
+    # checkpoints so a resume goes on with it, never read in play
+    critic = critic_opt = None
+    if cfg.critic == "privileged":
+        critic = CambioNet(cfg.critic_net())
+        if "critic" in ckpt:
+            critic.load_state_dict(ckpt["critic"])
+        prepare(critic.to(device).eval(), cfg)
+        critic_opt = torch.optim.AdamW(critic.parameters(), lr=cfg.lr)
     league = League(cfg.pool_size, cfg.pfsp)
     # the exploiter (ROADMAP 3.3): a second network trained only to beat the learner, from the
     # learner's weights; every exploiter_every iterations it joins the pool and starts again
@@ -279,6 +317,8 @@ def train(cfg: TrainConfig, resume: str | None = None, init: str | None = None) 
     curriculum = SizeCurriculum(cfg.players, cfg.size_curriculum, cfg.curriculum_ema)
     task_cfg = cfg.as_dict()
     task_cfg["net"] = model.config_dict()
+    if critic is not None:
+        task_cfg["critic_net"] = critic.config_dict()
     eval_key = "vs_" + cfg.eval_opponent.split(":")[0].replace(".pt", "").replace("/", "_")
     samples_at = sample_generations(start_iter, cfg.iterations, cfg.sample_games)
     sample_rng = random.Random(cfg.seed + 7919)
@@ -291,6 +331,7 @@ def train(cfg: TrainConfig, resume: str | None = None, init: str | None = None) 
     try:
         def submit():  # one iteration's games, with the weights the model has now
             weights = _cpu_state(model)
+            cw = _cpu_state(critic) if critic is not None else None
             picks = [None if cfg.train_vs else league.pick(rng) for _ in range(cfg.workers)]
             main = [pool_ex.submit(collect, {
                 "cfg": {**task_cfg, "league_frac": 1.0} if cfg.train_vs else task_cfg,
@@ -298,6 +339,7 @@ def train(cfg: TrainConfig, resume: str | None = None, init: str | None = None) 
                 "seed": rng.getrandbits(48),
                 "opponent": cfg.train_vs or (e.weights if e else None),
                 "size_weights": curriculum.weights() if cfg.size_curriculum else None,
+                "critic": cw,
             }) for e in picks]
             expl = []
             if exploiter is not None:   # the exploiter takes one seat, the learner the rest
@@ -341,10 +383,10 @@ def train(cfg: TrainConfig, resume: str | None = None, init: str | None = None) 
             pending = submit() if cfg.overlap and it < last else None
             t1 = time.time()
             now = cfg.scheduled((it - start_iter) / max(cfg.iterations - 1, 1))
-            for group in opt.param_groups:
+            for group in opt.param_groups + (critic_opt.param_groups if critic_opt else []):
                 group["lr"] = now["lr"]
             stats = ppo_update(model, opt, batch, replace(cfg, entropy=now["entropy"]), device,
-                               scaler=scaler)
+                               scaler=scaler, critic=critic, critic_opt=critic_opt)
             if device.type == "mps":   # hand cached blocks back: the next batch is as large
                 torch.mps.empty_cache()
             if eparts:
@@ -371,6 +413,7 @@ def train(cfg: TrainConfig, resume: str | None = None, init: str | None = None) 
                 **({"entropy_coef": now["entropy"]} if cfg.entropy_final is not None else {}),
             }
             rec.update(league.summary())
+            keep = {"critic": _cpu_state(critic)} if critic is not None else {}
             if cfg.train_vs:   # the opponent's results: how far this run has got against it
                 g = batch["league_games"]
                 rec["train_vs_x"] = round(float((batch["league_x"] * g).sum() / max(g.sum(), 1)), 3)
@@ -388,7 +431,8 @@ def train(cfg: TrainConfig, resume: str | None = None, init: str | None = None) 
                     "cfg": task_cfg, "weights": weights, "n": n, "seed": it,
                     "opponent": cfg.eval_opponent, "opp_seed": cfg.seed + 1,
                 }) for n in sorted(set(cfg.players))]   # the sizes it trains at
-                save(model, out / f"ckpt_{it + 1:05d}.pt", iteration=it + 1, stamp=run_stamp)
+                save(model, out / f"ckpt_{it + 1:05d}.pt", iteration=it + 1, stamp=run_stamp,
+                     **keep)
             else:
                 evals = None
             if it + 1 in samples_at:
@@ -397,7 +441,7 @@ def train(cfg: TrainConfig, resume: str | None = None, init: str | None = None) 
                                        generation=it + 1, discard_counts=cfg.discard_counts)
                 model.to(device)
                 save_game(rec_game, out / "games" / f"gen_{it + 1:05d}.json")
-            save(model, out / "latest.pt", iteration=it + 1, stamp=run_stamp)
+            save(model, out / "latest.pt", iteration=it + 1, stamp=run_stamp, **keep)
             rec["iter_s"] = round(time.time() - t0, 2)
             if held is not None:
                 write(*held)
@@ -427,6 +471,8 @@ def _line(rec: dict) -> str:
     s = (f"it {rec['iter']:4d}  dec {rec['decisions']:6d}  {rec['decisions_per_s']:6d}/s  "
          f"len {rec['decisions_per_game']:5.1f}  pi {rec['pi_loss']:+.3f}  v {rec['v_loss']:.3f}  "
          f"ent {rec['entropy']:.3f}  kl {rec['kl']:+.4f}")
+    if "critic_v_loss" in rec:
+        s += f" (critic {rec['critic_v_loss']:.3f})"
     if "card_acc" in rec:
         s += f"  belief acc {rec['card_acc']:.3f} tot {rec['total_loss']:.4f}"
     for k, v in rec.items():

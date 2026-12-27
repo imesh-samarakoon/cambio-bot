@@ -185,7 +185,7 @@ network judges, during practice, whether a move turned out better or worse than 
 ## How it learns
 
 - **Self-play.** Each round of practice, the network plays 768 games against copies of itself,
-  at 4-player tables. In a quarter of the games one seat plays against **older versions of
+  one against one (2-player tables). In a quarter of the games one seat plays against **older versions of
   itself** (a "league" of past snapshots), so it does not forget how to beat strategies it has
   moved past.
 - **The score.** At the end of a game each player earns a share of 1: the lower your hand
@@ -202,6 +202,11 @@ network judges, during practice, whether a move turned out better or worse than 
   looked at: did things go better than the network expected at that moment? Moves that beat
   expectations become a little more likely, moves that disappointed a little less likely, and the
   win predictions are corrected. "A little" matters: big jumps make learning unstable.
+- **A coach who sees every card (being tested, ROADMAP 3.20).** "Better than expected" is only as
+  good as the expectation, and the network's own guess of its chances sees only what the player
+  sees, so it is close to a coin flip. As an option, a second network, used only in practice,
+  makes that guess while looking at every card on the table; the player still decides from its
+  own view, and the coach never plays.
 - **Repeat** for 500 rounds, about 380,000 games and 15 million decisions, around 40 minutes on a
   laptop. Snapshots are kept along the way.
 
