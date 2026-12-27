@@ -313,6 +313,30 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
     game (0.97, ladder 1125 vs 1135 / 1183); slam-open 0.41 vs 0.26 but still no known slams
     (1.67 missed a game): it wins with longer games, not by slamming. Off by default.
 
+22. **Play against them yourself** (the user's call, 2026-12-27): `cambio human`, one against one
+    in the terminal, against any checkpoint or careful, to see what win rate a person reaches
+    and so how much skill the game holds (beside 9 and 16's ceilings). A GUI only if the
+    terminal cannot show it clearly.
+    - **The table, each turn:** your cards (the ones you have seen, face up; the rest as `?`),
+      the opponent's (the ones you have seen), the discard pile, the deck count, the move just
+      made. Then your legal moves, numbered.
+    - **Probabilities, toggled on and off while playing:** for each hidden card (yours and the
+      opponent's) and for the deck's next card, the chance of each rank. From what you know:
+      the unseen cards counted exactly. With the net's belief heads, its read too (it can use
+      how the opponent has played), from your seat. Also the expected total of each hand.
+    - **Slams, the user's rules:** after every discard you are asked whether to slam, and which
+      card, every time, whether or not you know a match (so being asked gives nothing away).
+      If you pass, the opponent may slam, your card included (then gives you one of its own).
+      If you both slam, which goes first is random. In the engine: `snap_prompt: all`,
+      `snap_others: true`, `snap_owner_first: false` (`slam-open` with a random order).
+      **To flag:** the strongest nets are trained on standard rules, where nobody slams an
+      opponent's card and only players who know a match are asked. Under these rules they
+      play off their training (the slam-open net is weak: 0.26 vs careful). So the rules are
+      an option (`--rules`), and the record shows the rules beside each score.
+    - **The record:** each game saved (the deal, every move, the result) to `runs/human/`, and a
+      running tally per opponent and rules: wins, average score margin, and the relative win
+      rate vs careful with its interval. ~400 games give ±0.05; 50 games ±0.14.
+
 ## Phase 4: variations of optimal play
 
 1. **Memory-cap sweep.** Train at caps ∞, 8, 6, 5, 4, 3, 2 (`configs/train/memory5.yml` is the template); plot strength against cap; mixed tables (capped vs uncapped).
