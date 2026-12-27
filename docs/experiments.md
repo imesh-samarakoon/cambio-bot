@@ -5,6 +5,23 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-26 · a privileged critic (ROADMAP 3.20): result to come
+
+- **Question:** the value head is the baseline every advantage is measured from, and its loss
+  sits near a coin flip (0.67): does a baseline that sees every card give PPO a clearer signal?
+- **What changed:** `critic: privileged` (new; default `shared`, so other configs train as
+  before). A second network of the policy's shape (64x2, history 6, no belief heads) reads the
+  player's inputs plus the true class of every card on the table (`encode.truth`, built for the
+  belief heads), fitted to the same minibatches with its own optimizer; the workers record its
+  value as the baseline for GAE. The policy acts on its own view only. The network's own value
+  head still trains (as a plain auxiliary loss), so `v_loss` stays comparable; the critic's is
+  `critic_v_loss`. Saved in checkpoints as `critic` (for resume), never read in play: a
+  checkpoint plays and evaluates as before. About 1.3-1.5x the update time.
+- **Config:** `configs/train/critic/net64x2.yml` and `-s1`: the 1v1 sweep's 64x2 configs with
+  `critic: privileged`, seeds 0 and 1, 750 iterations. Compared with `sweep-1v1-net64x2` /
+  `-s1` (careful 0.96 / 1.09, ladder 1133 / 1201).
+- **Result:** to come.
+
 ## 2026-12-26 · bigger batches (ROADMAP 3.17): faster, smoother learning; the end within the seed spread
 
 - **Question (the user's):** is the noisy signal from a lucky game what limits learning?

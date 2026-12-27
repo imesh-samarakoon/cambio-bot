@@ -1,5 +1,9 @@
 """A network as an agent; optionally records every decision it makes, for training.
 
+With a ``critic`` (a privileged net, ROADMAP 3.20) the recorded value, the baseline every
+advantage is measured from, is the critic's estimate from the true game, not the network's own:
+training only; the critic never chooses an action.
+
 With ``annotate=True`` it also keeps, for its last batch, what it was thinking: the actions it
 weighed most (with probabilities) and its estimate of each seat's chance to win. Saved sample
 games carry these, so a review shows how sure the model was and what else it considered.
@@ -20,7 +24,7 @@ class NeuralAgent(Agent):
     def __init__(
         self, model: CambioNet, values, greedy: bool = False, record: bool = False,
         discard_counts: bool = True, name: str = "neural", seed: int | None = None,
-        annotate: bool = False, targets: bool = False,
+        annotate: bool = False, targets: bool = False, critic: CambioNet | None = None,
     ):
         self.model = model
         self.values = values
@@ -32,6 +36,7 @@ class NeuralAgent(Agent):
         self.annotate = annotate
         self.last_info: list[dict] = []
         self.targets = targets  # record the belief heads' targets too (needs the games: bind)
+        self.critic = critic
         self.games = None
 
     def bind(self, games) -> None:
@@ -49,8 +54,8 @@ class NeuralAgent(Agent):
     @torch.no_grad()
     def act_batch(self, views: list[View], ctx) -> list[int]:
         slots, glob, mask, n = self.encode(views)
-        t = [torch.from_numpy(x) for x in (slots, glob, mask, n)]
-        logits, vlogits = self.model(*t)
+        inputs = [torch.from_numpy(x) for x in (slots, glob, mask, n)]
+        logits, vlogits = self.model(*inputs)
         if self.greedy:
             acts = logits.argmax(-1)
         else:
@@ -75,11 +80,15 @@ class NeuralAgent(Agent):
                 "action": acts.numpy(), "logp": logp.numpy(), "value": value.numpy(),
                 "ctx": np.asarray(ctx, dtype=np.int64),
             }
-            if self.targets:
+            if self.targets or self.critic is not None:
                 if self.games is None:
-                    raise RuntimeError("belief targets need the games: play through the runner")
+                    raise RuntimeError("the true game's targets need the games: play through "
+                                       "the runner")
                 t = [truth(self.games[gi], seat, self.values) for gi, seat in ctx]
                 rec["cards"] = np.stack([c for c, _ in t])
                 rec["totals"] = np.stack([x for _, x in t])
+            if self.critic is not None:
+                _, cv = self.critic(*inputs, true_cards=torch.from_numpy(rec["cards"]))
+                rec["value"] = torch.softmax(cv, -1)[:, 0].numpy()
             self.buffer.append(rec)
         return acts.tolist()
