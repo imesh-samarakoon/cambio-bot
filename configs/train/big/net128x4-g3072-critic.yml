@@ -1,0 +1,25 @@
+# The user's overnight push (2026-12-27): the 1v1 base at 128 x 4, 1,000 iterations, 4x the games
+# per iteration (3,072, as 3.17) and the privileged critic (3.20). Compared with the 1v1 sweep's
+# 128x4 (750 iterations at 768 games: careful 1.10 / 1.06) and the 64x2 runs.
+name: big-net128x4-g3072-critic
+seed: 0
+rules: standard
+players: [2]            # 1v1 only (2026-12-26)
+memory: [null]          # perfect recall
+net: {d_model: 128, layers: 4, heads: 4, belief: true, history: 6}  # belief heads, 6 turns of move history
+iterations: 1000
+games_per_iter: 3072        # 4x (3.17)
+workers: 6
+lr: 0.0003
+epochs: 2
+minibatch: 16384            # 4x: the same optimizer steps per iteration
+micro_batch: 2048           # in pieces of 2,048 rows: headroom for a 128x4 net and its critic on 16 GB
+entropy: 0.01
+snapshot_every: 10
+league_frac: 0.25
+eval_every: 10
+eval_games: 120
+sample_games: 10        # self-play games saved for `cambio review`, evenly spaced
+sample_same_deal: false
+reward: margin          # win | rank | margin (ROADMAP 3.5); margin_temp 5
+critic: privileged      # ROADMAP 3.20: the baseline also reads every true card
