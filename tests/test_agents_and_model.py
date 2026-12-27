@@ -114,8 +114,9 @@ def _real_batch(n_games=24, seed=0):
     """Decisions from whole games of 2..6 players (late positions hold penalty cards)."""
     torch.manual_seed(seed)
     net = CambioNet(NetConfig(d_model=16, layers=1, heads=2))
-    agent = NeuralAgent(net, RULES.values, record=True, seed=seed)
-    games = [Game(RULES, 2 + i % 5, seed=seed + i) for i in range(n_games)]
+    rules = load_rules("classic")  # own slams only: slams shed cards, so most positions are empty
+    agent = NeuralAgent(net, rules.values, record=True, seed=seed)
+    games = [Game(rules, 2 + i % 5, seed=seed + i) for i in range(n_games)]
     play(games, [[agent] * g.n for g in games])
     return [torch.from_numpy(np.concatenate([b[k] for b in agent.buffer]))
             for k in ("slots", "glob", "mask", "n")]

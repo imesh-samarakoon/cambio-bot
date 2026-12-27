@@ -1,7 +1,7 @@
-# The house ruleset with slamming others' cards (2026-12-26, the user's variant): you may slam
-# an opponent's card (then give them one of yours), and a player who knows a matching card of
-# their own reacts before anyone who would slam someone else's. Otherwise standard (docs/rules.md);
-# every knob is documented on cambio.game.rules.Rules.
+# The standard ruleset with owners first (2026-12-26, the user's variant): a player who knows a
+# matching card of their own reacts before anyone who would slam someone else's. (When it was
+# made, standard did not let you slam others' cards at all; since 2026-12-27 it does.) Every knob
+# is documented on cambio.game.rules.Rules.
 num_decks: 1
 jokers_per_deck: 2
 hand_size: 4

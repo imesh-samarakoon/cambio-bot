@@ -2,8 +2,8 @@
 
 The rules live in one place: `cambio/game/`. `rules.py` defines every knob, `presets/standard.yml`
 sets them to the house ruleset below, and `engine.py` is the only code that applies them. A variant
-is a preset or an override (`load_rules("standard", snap_others=True)`, or
-`cambio --rule snap_others=true ...`), never a code change. The rule a test checks is named in
+is a preset or an override (`load_rules("standard", snap_owner_first=True)`, or
+`cambio --rule snap_owner_first=true ...`), never a code change. The rule a test checks is named in
 `tests/test_engine.py`.
 
 ## The house ruleset (`standard`)
@@ -28,10 +28,13 @@ total wins.
 | J, Q        | blind switch: swap one of your cards with an opponent's, without looking |
 | Black King  | look at one of your cards and one opponent's, then choose whether to swap |
 
-**Slamming.** After each card lands on the discard pile, players may slam one of their own cards of
-the same rank onto it. The first correct slam sheds that card; only one card may be slammed per
-discard. A wrong slam shows the card to everyone, returns it, and deals the slammer one penalty
-card face down (hands can grow past 4).
+**Slamming.** After each card lands on the discard pile, players may slam a card of the same rank
+onto it: one of their own, which sheds it, or an opponent's, after which the slammer gives that
+opponent one of their own cards. Only players who remember a matching card (anyone's) are
+offered the slam. Only one card may be slammed per discard; the first correct slam takes it. A
+wrong slam shows the card to everyone, returns it, and deals the slammer one penalty card face
+down (hands can grow past 4). (Before 2026-12-27, the user's call, you could slam only your own
+cards: the `classic` preset, which every earlier run played; see their stamps.)
 
 **Calling Cambio.** Instead of a turn, call Cambio (not in the first round). Everyone else gets one
 more turn, then all cards are scored. Lowest total wins; tied winners split the win.
@@ -47,7 +50,7 @@ The written rules leave these open; each is a knob in `Rules` with the default b
 | Who slams first when several can? | Random each time (reaction speed is luck). The `slam` preset: a player who knows a matching card of their own goes before anyone who would slam someone else's, random within each group | `snap_owner_first` |
 | Are players asked to slam when they don't remember a match? | No: only players who remember a matching card are asked, so nobody gambles blind (much faster to simulate). The `slam-open` preset: everyone is asked every time, so a player may slam blind (to learn a card, say) | `snap_prompt: known` / `all` |
 | When does the slam window open after a power? | After the power is used | engine |
-| Can you slam an opponent's card? | No (the `slam` preset: yes, then you give them one of yours) | `snap_others` |
+| Can you slam an opponent's card? | Yes, then you give them one of yours (since 2026-12-27; the `classic` preset: no) | `snap_others` |
 | Is the caller's hand protected from switches? | No | `lock_caller` |
 | May you call Cambio in the first round? | No | `cambio_min_rounds` |
 | Does the first flipped discard open a slam window? | No | engine |

@@ -15,7 +15,7 @@ RULES = load_rules()
 
 def test_rules_hash_tracks_every_rule():
     assert rules_hash(RULES) == rules_hash(load_rules())
-    assert rules_hash(RULES) != rules_hash(RULES.with_(snap_others=True))
+    assert rules_hash(RULES) != rules_hash(RULES.with_(snap_owner_first=True))
     assert len(rules_hash(RULES)) == 12
 
 
@@ -26,7 +26,7 @@ def test_stamp_contents():
     assert "run x, commit" in describe(s)
     assert describe(None).startswith("unstamped")
     assert mismatches(s, RULES) == []
-    assert "snap_others" in mismatches(s, RULES.with_(snap_others=True))[0]
+    assert "snap_owner_first" in mismatches(s, RULES.with_(snap_owner_first=True))[0]
 
 
 def _ckpt(tmp_path, **stamp_extra):

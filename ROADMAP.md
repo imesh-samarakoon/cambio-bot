@@ -327,12 +327,12 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
     - **Slams, the user's rules:** after every discard you are asked whether to slam, and which
       card, every time, whether or not you know a match (so being asked gives nothing away).
       If you pass, the opponent may slam, your card included (then gives you one of its own).
-      If you both slam, which goes first is random. In the engine: `snap_prompt: all`,
-      `snap_others: true`, `snap_owner_first: false` (`slam-open` with a random order).
-      **To flag:** the strongest nets are trained on standard rules, where nobody slams an
-      opponent's card and only players who know a match are asked. Under these rules they
-      play off their training (the slam-open net is weak: 0.26 vs careful). So the rules are
-      an option (`--rules`), and the record shows the rules beside each score.
+      If you both slam, which goes first is random. Since 2026-12-27 that is the standard
+      game (anyone may slam anyone's card, a random order) except that the computer players
+      are asked only when they remember a match: the human seat alone is always asked
+      (`snap_prompt: all` for that seat). The nets to play are the ones trained on the new
+      standard; those trained before it played classic (`--rules classic` to play them on
+      their own rules). The record shows the rules beside each score.
     - **The record:** each game saved (the deal, every move, the result) to `runs/human/`, and a
       running tally per opponent and rules: wins, average score margin, and the relative win
       rate vs careful with its interval. ~400 games give ±0.05; 50 games ±0.14.
@@ -342,7 +342,7 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
 1. **Memory-cap sweep.** Train at caps ∞, 8, 6, 5, 4, 3, 2 (`configs/train/memory5.yml` is the template); plot strength against cap; mixed tables (capped vs uncapped).
 2. **What a capped agent keeps.** From FORGET decisions: own vs opponent cards, high vs low cards, by game phase and table size.
 3. **Card counting on/off** (`discard_counts`): how much the discard pile's contents are worth.
-4. **Rule variants.** `snap_others` (first: the `slam` preset, owner first, 2026-12-26: no change, the move is rare; `slam-open`, everyone offered every slam: the net learns never to slam, 0.26 vs careful; see docs/experiments.md), `lock_caller`, `snap_match: value`, mandatory powers: how strategy and game length change. Cross-play: a model trained on one variant playing another.
+4. **Rule variants.** `snap_others` (standard since 2026-12-27, the user's call; first: the `slam` preset, owner first, 2026-12-26: no change, the move is rare; `slam-open`, everyone offered every slam: the net learns never to slam, 0.26 vs careful; see docs/experiments.md), `lock_caller`, `snap_match: value`, mandatory powers: how strategy and game length change. Cross-play: a model trained on one variant playing another.
 
 ## Phase 5: understanding the players
 
