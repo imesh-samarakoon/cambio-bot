@@ -120,5 +120,10 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
   with the config and the result.
 - Changing the observation encoding or action space invalidates old checkpoints: say so in the PR
   (`stamp.observation()` makes loading one fail with the commit that can still run it).
+- `standard` changed on 2026-12-27 (anyone may slam anyone's card; only who remembers a match is
+  asked). Runs and checkpoints from before then say `rules: standard` but played what is now the
+  `classic` preset (their stamps hold the full rules; `cambio info` flags the mismatch): compare
+  or resume them with `--rules classic`, and never put pre- and post-change results in one
+  table without saying so.
 - Train from a clean working tree when the result matters: the stamp says `-dirty` otherwise.
   Changing the engine can make old sample games replay differently; `cambio review` warns.

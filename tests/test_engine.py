@@ -255,6 +255,34 @@ def test_slamming_an_opponent_card_gives_them_one_of_yours():
     assert g.mem[0][(1, 0)] == card("6")
 
 
+
+def _who_is_asked(rules, seat0_knows):
+    """Seat 1 holds a 4 (slot 0) and does not know it; seat 0 discards a 4 -> who is asked to
+    slam (in order) before the turn passes."""
+    g = rigged(hands=[[card("5"), card("6"), card("2"), card("3")],
+                      [card("4"), card("9"), card("J"), card("Q")]],
+               deck_top=[card("4", "H")], rules=rules)
+    del g.mem[1][(1, 0)]
+    if seat0_knows:
+        g.mem[0][(1, 0)] = card("4")
+    g.step(A.DRAW_DECK)
+    g.step(A.DISCARD)
+    asked = []
+    while g.phase == Phase.SNAP:
+        asked.append((g.actor, A.slot_action(1, 0) in g.legal_actions()))
+        g.step(A.PASS)
+    return asked
+
+
+def test_standard_lets_anyone_slam_any_card_but_asks_only_who_knows_a_match():
+    """Since 2026-12-27 (the user's call): standard offers a slam to a player who remembers a
+    matching card, theirs or an opponent's, and nobody else; classic only for their own."""
+    assert RULES.snap_others and RULES.snap_prompt == "known" and not RULES.snap_owner_first
+    assert _who_is_asked(RULES, seat0_knows=True) == [(0, True)]
+    assert _who_is_asked(RULES, seat0_knows=False) == []
+    assert _who_is_asked(load_rules("classic"), seat0_knows=True) == []
+    assert load_rules("classic") == RULES.with_(snap_others=False)
+
 def _slam_window(owner_knows, owner_first, seed):
     """Three players; seat 1 holds a 4 (slot 0); seats 0 and 2 know it; seat 0 discards a 4.
     -> who is asked first to slam."""
@@ -282,8 +310,9 @@ def test_an_owner_who_knows_its_match_slams_first():
     assert {_slam_window(False, True, s) for s in range(30)} == {0, 2}
 
 
-def test_owner_first_leaves_the_standard_game_unchanged():
-    a, b = Game(RULES, 2, seed=4), Game(RULES.with_(snap_owner_first=True), 2, seed=4)
+def test_owner_first_changes_nothing_when_only_owners_may_slam():
+    classic = load_rules("classic")
+    a, b = Game(classic, 2, seed=4), Game(classic.with_(snap_owner_first=True), 2, seed=4)
     rng = random.Random(4)
     while not a.over:
         assert a.actor == b.actor and a.legal_actions() == b.legal_actions()

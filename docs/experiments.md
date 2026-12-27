@@ -5,6 +5,24 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-27 · standard rules: anyone may slam anyone's card (the user's call)
+
+- **The change:** `standard` now sets `snap_others: true`: you may slam an opponent's card that
+  matches the discard (then give them one of your own), as well as your own. Who is asked is
+  unchanged: only a player who remembers a matching card, theirs or anyone's (`snap_prompt:
+  known`); who goes first is random (`snap_owner_first: false`). The old ruleset is the
+  `classic` preset; `slam` is now standard with owners first.
+- **Everything before this entry played classic,** though its configs say `rules: standard`
+  (the stamps hold the full rules). Results so far (careful 1.14, the ladder, the slam checks)
+  are classic results; checkpoints trained on classic now play off their training under
+  standard. Use `--rules classic` to rerun them like for like.
+- The nearest earlier evidence: the `slam` preset (standard plus owners first, 2026-12-26)
+  changed nothing measurable at 64x2: the move is rare. New baselines under the new standard
+  are still to run.
+- Tests: the preset (`test_standard_lets_anyone_slam_any_card_but_asks_only_who_knows_a_match`);
+  three tests whose random games shifted were repointed (packing to classic, the history test to
+  more seeds, the stamp tests to another rule).
+
 ## 2026-12-27 · the overnight push: 128x4, 4x the games, privileged critic, first-half shaping: 1.14 vs careful, the strongest net yet
 
 - **The user's call:** "really push the nets" overnight: a 128 x 4 net for 1,000 iterations

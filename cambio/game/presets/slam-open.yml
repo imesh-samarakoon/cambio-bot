@@ -1,7 +1,7 @@
 # The slam preset with every player offered every slam window (2026-12-26, the user's variant):
 # you may slam blind, a card you do not know, for instance to learn it (a wrong slam shows it to
-# everyone and costs a penalty card). As slam: you may slam an opponent's card (then give them
-# one of yours), and a player who knows a matching card of their own reacts first. Otherwise standard (docs/rules.md);
+# everyone and costs a penalty card). As standard, you may slam an opponent's card (then give them
+# one of yours); as slam, a player who knows a matching card of their own reacts first (docs/rules.md);
 # every knob is documented on cambio.game.rules.Rules.
 num_decks: 1
 jokers_per_deck: 2

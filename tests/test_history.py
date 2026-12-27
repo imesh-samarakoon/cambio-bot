@@ -76,7 +76,7 @@ def test_a_kept_card_marks_its_slot_with_the_turn_and_how_it_came():
                 if c >= 0 and c == hands[o][s]:
                     assert g.slot_since[o][s] <= turns
 
-    for seed in range(30):
+    for seed in range(300):   # random play calls early: a king swap is rare (~1 in 40 games)
         _play_watching(seed, check=check)
     assert seen["kept_deck"] and seen["power"]   # standard rules: no draws from the discard
 
