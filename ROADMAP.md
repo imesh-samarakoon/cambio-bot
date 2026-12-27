@@ -284,6 +284,11 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
     windows, slams of a card it knew, blind slams and how often right, missed matches; and the
     edge case, by whether an opponent knows the card, from its memory). slam-open-net64x2 @680:
     0.22 known slams, 0.95 missed, no blind slams; careful 1.58 known, 0.21 missed.
+    (a) built: `shaping` (per point of the seat's true total; potential 0 at the end). With
+    GAE it is the same as measuring advantages from V - shaping x total instead of V, so it
+    helps only through lambda < 1: a decision that drops the total is credited at once (tests
+    hold the invariance: at lambda 1 shaping adds a function of the state only). Runs:
+    `configs/train/shaping/` (0.05, slam-open and standard, seed 0). Result: to come.
 
 ## Phase 4: variations of optimal play
 

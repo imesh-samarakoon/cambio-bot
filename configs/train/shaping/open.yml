@@ -1,0 +1,21 @@
+# ROADMAP 3.21a: slam-open-net64x2 with potential-based shaped rewards; compared with it (0.26 vs careful).
+name: shaping-open-net64x2
+rules: slam-open
+players: [2]            # 1v1 only (2026-12-26; 4 players only before)
+memory: [null]          # null = perfect recall; e.g. [5] caps every seat at 5 cards
+net: {d_model: 64, layers: 2, heads: 4, belief: true, history: 6}  # belief heads, 6 turns of move history
+iterations: 750             # as slam-net64x2, to compare
+games_per_iter: 768
+workers: 6
+lr: 0.0003
+epochs: 2
+minibatch: 4096
+entropy: 0.01
+snapshot_every: 10
+league_frac: 0.25
+eval_every: 10
+eval_games: 120
+sample_games: 10        # self-play games saved for `cambio review`, evenly spaced
+sample_same_deal: false # true: every generation plays the same deal
+reward: margin          # win | rank | margin (ROADMAP 3.5); margin_temp 5
+shaping: 0.05           # ROADMAP 3.21a: credit each decision with 0.05 x its fall in true hand total
