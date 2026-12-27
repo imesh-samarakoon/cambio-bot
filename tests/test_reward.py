@@ -102,7 +102,6 @@ def test_with_full_returns_shaping_only_adds_a_function_of_the_state():
 
 
 def test_with_one_step_returns_each_decision_earns_its_seats_fall_in_total():
-    import numpy as np
 
     from cambio.train.rollout import _to_batch
 
