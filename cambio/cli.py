@@ -109,6 +109,19 @@ def cmd_keep(args):
         print()
 
 
+def cmd_slams(args):
+    from cambio.eval.behaviour import format_slams, slam_check
+
+    rules = _rules(args)
+    opp = make_agent(args.opponent, rules, 2)
+    sizes = [int(x) for x in args.sizes.split(",")]
+    for spec in args.agents:
+        rec = slam_check(make_agent(spec, rules, 1), opp, rules, sizes=sizes,
+                         games_per_size=args.games)
+        print(format_slams(spec, rec))
+        print()
+
+
 def cmd_kings(args):
     import json
 
@@ -397,6 +410,12 @@ def main(argv=None):
     kp.add_argument("--games", type=int, default=1000, help="per table size")
     kp.add_argument("--sizes", default=SIZES)
     kp.set_defaults(fn=cmd_keep)
+    sl = sub.add_parser("slams", help="behaviour check: what it does with its slam windows")
+    sl.add_argument("agents", nargs="+")
+    sl.add_argument("--opponent", default="careful")
+    sl.add_argument("--games", type=int, default=1000, help="per table size")
+    sl.add_argument("--sizes", default=SIZES)
+    sl.set_defaults(fn=cmd_slams)
     ki = sub.add_parser("kings", help="king-decision diagnostic: swap rate, probes, value head")
     ki.add_argument("checkpoint")
     ki.add_argument("--opponent", default="careful")

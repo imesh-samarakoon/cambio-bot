@@ -30,6 +30,7 @@ make sweep     # ROADMAP 3.7 in the background (scripts/sweep.sh; resumable); sw
 .venv/bin/cambio info runs/base runs/base/latest.pt        # commit, rules hash, config that made it
 .venv/bin/cambio profile --checkpoint runs/base/latest.pt  # where a training iteration's time goes
 .venv/bin/cambio sample runs/base [--same-deal]             # sample games from its checkpoints
+.venv/bin/cambio --rules slam-open slams runs/x/latest.pt    # slam windows: known, blind, missed
 .venv/bin/cambio --rule snap_others=true eval ...           # any rule override, any command
 ```
 
@@ -99,6 +100,10 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
 - `eval/curves.py`: `metrics.jsonl` -> learning-curve panels (`cambio plot`; matplotlib, `.[plot]`).
 - `eval/duplicate.py`: `cambio duplicate`: every deal with the candidate in every seat; how much
   the deal decides (`deal_kappa`) and the win rate with each deal's luck cancelled (3.15).
+- `eval/behaviour.py`: behaviour checks read against the true game: `cambio keep` (3.12: does it
+  value a card it could slam later?) and `cambio slams` (3.21: slam windows, slams of known and
+  blind cards, missed matches, and P(slam its own known red king or joker) by whether an
+  opponent knows it).
 - `eval/arena.py`: `evaluate(candidate, opponent, rules, sizes, ...)`; headline metric is the
   relative win rate (win share x n, 1.0 = parity), at `TABLE_SIZES` (2) by default.
 

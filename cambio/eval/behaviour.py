@@ -178,3 +178,131 @@ def format_keep(name: str, rec: KeepRecords) -> str:
         band = f"rounds {lo}-{hi}" if hi < 10**6 else f"rounds {lo}+"
         lines.append(f"  {band:<12} " + ", ".join(f"{k} left {v:.1%}" for k, v in rates.items()))
     return "\n".join(lines)
+
+
+# --- the slam check (ROADMAP 3.21): what a player does with its slam windows -------------------
+#
+# ``slam_check`` watches one player (rotating seats) against a field and reads every SNAP window
+# it is offered against the true game: did it slam a card it knew (its own, or with
+# ``snap_others`` an opponent's), slam blind (a card it did not know: right or wrong), or pass,
+# and did it pass while knowing a match (a missed slam)? It also takes the edge case of slamming
+# your own known match that is worth nothing or less (a red king, a joker): shedding it does not
+# lower your total, so it pays only when an opponent knows it too and, with ``snap_others``,
+# would slam it and give you a worse card. P(slam it) by whether an opponent knows that card.
+
+
+@dataclass
+class SlamRecords:
+    games: int = 0
+    windows: int = 0
+    known_own: int = 0        # slammed its own card that it knew matched
+    known_opp: int = 0        # slammed an opponent's card that it knew matched
+    blind_own: int = 0        # slammed its own card it did not know
+    blind_opp: int = 0        # slammed an opponent's card it did not know
+    blind_right: int = 0      # blind slams that matched
+    wrong_known: int = 0      # slammed a card it knew did not match (should not happen)
+    missed: int = 0           # passed while it knew a slammable match
+    # the edge case: (value of its known matching own card, an opponent knows it, slammed it)
+    low: list[tuple[int, bool, bool]] = field(default_factory=list)
+
+    def per_game(self, k: str) -> float:
+        return getattr(self, k) / max(self.games, 1)
+
+
+class SlamWatcher(Agent):
+    """Plays as ``inner`` does; reads its SNAP windows against the true game (``slam_check``)."""
+
+    def __init__(self, inner: Agent, rules: Rules):
+        self.inner, self.rules = inner, rules
+        self.name = getattr(inner, "name", "agent")
+        self.rec = SlamRecords()
+        self.games = None
+
+    @property
+    def history(self) -> bool:
+        return getattr(self.inner, "history", False)
+
+    def bind(self, games) -> None:
+        self.games = games
+        if hasattr(self.inner, "bind"):
+            self.inner.bind(games)
+
+    def act_batch(self, views: list[View], ctx) -> list[int]:
+        acts = self.inner.act_batch(views, ctx)   # the games are still as the views saw them
+        for v, (gi, p), a in zip(views, ctx, acts, strict=True):
+            if v.phase == Phase.SNAP:
+                self._note(self.games[gi], int(p), a)
+        return acts
+
+    def _note(self, g: Game, p: int, a: int) -> None:
+        r, key, mem = self.rec, g.snap_key, g.mem[p]
+        r.windows += 1
+        legal = set(g.legal_actions())
+        matches = [(o, s) for (o, s), c in mem.items()
+                   if self.rules.snap_key(c) == key and g.hands[o][s] == c
+                   and A.slot_action((o - p) % g.n, s) in legal]
+        target = g._abs(a, p) if a != A.PASS else None
+        for o, s in matches:   # the edge case: its own known match, worth nothing or less
+            c = g.hands[o][s]
+            if o == p and self.rules.value(c) <= 0:
+                opp_knows = any((p, s) in g.mem[q] for q in range(g.n) if q != p)
+                r.low.append((self.rules.value(c), opp_knows, target == (o, s)))
+        if target is None:
+            r.missed += bool(matches)
+            return
+        o, s = target
+        right = self.rules.snap_key(g.hands[o][s]) == key
+        if (o, s) in mem:
+            if right:
+                r.known_own += o == p
+                r.known_opp += o != p
+            else:
+                r.wrong_known += 1
+        else:
+            r.blind_own += o == p
+            r.blind_opp += o != p
+            r.blind_right += right
+
+
+def slam_check(agent: Agent, opponent: Agent, rules: Rules, sizes=A.TABLE_SIZES,
+               games_per_size: int = 1000, seed: int = 30_000) -> SlamRecords:
+    w = SlamWatcher(agent, rules)
+    for n in sizes:
+        games, seats = [], []
+        for i in range(games_per_size):
+            c = i % n
+            games.append(Game(rules, n, seed=seed + 1000 * n + i))
+            seats.append([w if p == c else opponent for p in range(n)])
+        play(games, seats)
+        w.rec.games += games_per_size
+    return w.rec
+
+
+def low_table(rec: SlamRecords) -> dict[tuple[int, bool], tuple[float, int]]:
+    """P(slam its own known match worth <= 0), by (its value, does an opponent know it)."""
+    out = {}
+    for key in sorted({(v, k) for v, k, _ in rec.low}):
+        xs = [slammed for v, k, slammed in rec.low if (v, k) == key]
+        out[key] = (sum(xs) / len(xs), len(xs))
+    return out
+
+
+def format_slams(name: str, rec: SlamRecords) -> str:
+    blind = rec.blind_own + rec.blind_opp
+    pg = rec.per_game
+    lines = [f"{name}: {rec.games} games, per game:",
+             f"  slam windows {pg('windows'):.2f}   slams of a card it knew: own "
+             f"{pg('known_own'):.2f}, opponent's {pg('known_opp'):.2f}   missed (passed "
+             f"knowing a match) {pg('missed'):.2f}",
+             f"  blind slams: own {pg('blind_own'):.2f}, opponent's {pg('blind_opp'):.2f}"
+             + (f", right {rec.blind_right / blind:.0%}" if blind else "")
+             + (f"   slammed a card it knew did not match {pg('wrong_known'):.2f}"
+                if rec.wrong_known else "")]
+    table = low_table(rec)
+    if table:
+        lines.append("  its own known match worth <= 0 (slam it only if an opponent knows it):")
+        for (v, k), (p, m) in table.items():
+            what = {-1: "red king", 0: "joker"}.get(v, f"value {v}")
+            knows = "knows" if k else "does not know"
+            lines.append(f"    {what:<9} opponent {knows:<13}  P(slam) {p:6.1%} ({m} windows)")
+    return "\n".join(lines)
