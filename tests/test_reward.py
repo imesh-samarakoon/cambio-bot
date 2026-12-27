@@ -221,3 +221,53 @@ def test_an_update_with_kind_weights_differs_and_rollouts_record_kinds():
         ppo_update(model, opt, b, TrainConfig(epochs=1, kind_weight=kw), "cpu")
         after.append(model.state_dict())
     assert any(not torch.equal(after[0][k], after[1][k]) for k in after[0])
+
+
+# --- shaping by the fall in total, and its schedule (the user's variant, 2026-12-26) -----------
+
+def test_fall_shaping_credits_the_last_decision_up_to_the_final_total():
+    import numpy as np
+
+    from cambio.train.rollout import _to_batch
+
+    games, buf = _played()
+    plain = _to_batch(buf, games, 0.0, "margin")
+    shaped = _to_batch(buf, games, 0.0, "margin", shaping=0.05, shaping_kind="fall")
+    tot = plain["totals"][:, 0]
+    for (gi, seat), idx in _seat_steps(buf).items():
+        final = games[gi].scores[seat]
+        for k, i in enumerate(idx):
+            after = tot[idx[k + 1]] if k + 1 < len(idx) else final
+            assert shaped["adv"][i] - plain["adv"][i] == pytest.approx(
+                0.05 * (tot[i] - after), abs=1e-5)
+    # with full returns it adds the fall from now to the end: an objective of its own
+    full = _to_batch(buf, games, 1.0, "margin", shaping=0.05, shaping_kind="fall")
+    base = _to_batch(buf, games, 1.0, "margin")
+    finals = np.zeros_like(tot)
+    for (gi, seat), idx in _seat_steps(buf).items():
+        finals[idx] = games[gi].scores[seat]
+    np.testing.assert_allclose(full["adv"] - base["adv"], 0.05 * (tot - finals), atol=1e-5)
+
+
+def test_shaping_stops_where_the_schedule_says():
+    from cambio.train.config import TrainConfig, load_config
+
+    cfg = TrainConfig(shaping=0.05, shaping_until=0.5)
+    assert cfg.scheduled(0.0)["shaping"] == 0.05 and cfg.scheduled(0.49)["shaping"] == 0.05
+    assert cfg.scheduled(0.5)["shaping"] == 0.0 and cfg.scheduled(1.0)["shaping"] == 0.0
+    assert TrainConfig(shaping=0.05).scheduled(1.0)["shaping"] == 0.05
+    with pytest.raises(ValueError, match="shaping_kind"):
+        load_config(None, shaping_kind="bonus")
+
+
+@pytest.mark.slow
+def test_training_switches_shaping_off_halfway(tmp_path):
+    from cambio.train.config import load_config
+    from cambio.train.ppo import train
+
+    cfg = load_config("configs/train/smoke.yml", out_dir=str(tmp_path), iterations=4, workers=1,
+                      games_per_iter=8, eval_games=4, players=[2], shaping=0.05,
+                      shaping_kind="fall", shaping_until=0.5)
+    train(cfg)
+    recs = [json.loads(x) for x in (tmp_path / "smoke" / "metrics.jsonl").read_text().splitlines()]
+    assert [r["shaping"] for r in recs] == [0.05, 0.05, 0.0, 0.0]

@@ -66,6 +66,14 @@ class TrainConfig:
     # (training only: the total includes cards it does not know). 0 = off; 0.05 is about the
     # margin reward's slope per point at 1v1 parity (1 / (4 x margin_temp))
     shaping: float = 0.0
+    # potential: as above (the best play unchanged; under GAE a biased baseline, ROADMAP 3.21a's
+    # result). fall: each decision earns shaping x its seat's fall in true total by its next
+    # decision, the last one up to the game's end: credit at once for lowering the total, and a
+    # changed objective (a low final total counts beside the result; the user's call, 2026-12-26)
+    shaping_kind: str = "potential"
+    # the fraction of the run after which shaping stops (1: all of it); e.g. 0.5 credits slams at
+    # once for the first half, then trains on the real objective alone
+    shaping_until: float = 1.0
     # weights by decision kind (ROADMAP 3.21b): each decision's policy loss weighted by
     # (its kind's share of the batch) ** -kind_weight, normalised to mean 1 and capped at
     # kind_weight_max, so the rare kinds are not drowned by common ones. A kind is the phase, and
@@ -120,10 +128,12 @@ class TrainConfig:
         return Path(self.out_dir) / self.name
 
     def scheduled(self, done: float) -> dict:
-        """lr and entropy coefficient a fraction ``done`` (0..1) through the run."""
+        """lr, entropy coefficient and shaping a fraction ``done`` (0..1) through the run."""
         def lin(a: float, b: float | None) -> float:
             return a if b is None else a + (b - a) * min(max(done, 0.0), 1.0)
-        return {"lr": lin(self.lr, self.lr_final), "entropy": lin(self.entropy, self.entropy_final)}
+        return {"lr": lin(self.lr, self.lr_final), "entropy": lin(self.entropy, self.entropy_final),
+                "shaping": self.shaping if done < self.shaping_until or self.shaping_until >= 1
+                else 0.0}
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -136,6 +146,7 @@ class TrainConfig:
 
 PRECISIONS = ("fp32", "fp16", "bf16")
 CRITICS = ("shared", "privileged")
+SHAPING = ("potential", "fall")
 
 
 def load_config(path: str | Path | None = None, **overrides) -> TrainConfig:
@@ -158,6 +169,8 @@ def load_config(path: str | Path | None = None, **overrides) -> TrainConfig:
         raise ValueError("a privileged critic trains in fp32 or bf16 (no loss scaler of its own)")
     if cfg.kind_weight < 0 or cfg.kind_weight_max < 1:
         raise ValueError("kind_weight must be 0 (off) or more, kind_weight_max 1 or more")
+    if cfg.shaping_kind not in SHAPING:
+        raise ValueError(f"unknown shaping_kind {cfg.shaping_kind!r}: {' | '.join(SHAPING)}")
     if cfg.shaping < 0:
         raise ValueError(f"shaping must be 0 (off) or more, not {cfg.shaping}")
     if cfg.micro_batch < 0:

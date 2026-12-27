@@ -341,12 +341,14 @@ def train(cfg: TrainConfig, resume: str | None = None, init: str | None = None) 
     )
     log = open(out / "metrics.jsonl", "a")  # noqa: SIM115 (closed in finally, with the pool)
     try:
-        def submit():  # one iteration's games, with the weights the model has now
+        def submit(at: int):  # iteration ``at``'s games, with the weights the model has now
             weights = _cpu_state(model)
+            shaping = cfg.scheduled((at - start_iter) / max(cfg.iterations - 1, 1))["shaping"]
+            run_cfg = {**task_cfg, "shaping": shaping}
             cw = _cpu_state(critic) if critic is not None else None
             picks = [None if cfg.train_vs else league.pick(rng) for _ in range(cfg.workers)]
             main = [pool_ex.submit(collect, {
-                "cfg": {**task_cfg, "league_frac": 1.0} if cfg.train_vs else task_cfg,
+                "cfg": {**run_cfg, "league_frac": 1.0} if cfg.train_vs else run_cfg,
                 "weights": weights, "games": cfg.games_per_iter // cfg.workers,
                 "seed": rng.getrandbits(48),
                 "opponent": cfg.train_vs or (e.weights if e else None),
@@ -357,7 +359,7 @@ def train(cfg: TrainConfig, resume: str | None = None, init: str | None = None) 
             if exploiter is not None:   # the exploiter takes one seat, the learner the rest
                 ew, per = _cpu_state(exploiter), round(cfg.games_per_iter * cfg.exploiter_frac)
                 expl = [pool_ex.submit(collect, {
-                    "cfg": {**task_cfg, "league_frac": 1.0}, "weights": ew,
+                    "cfg": {**run_cfg, "league_frac": 1.0}, "weights": ew,
                     "games": max(per // cfg.workers, 1), "seed": rng.getrandbits(48),
                     "opponent": weights,
                     "size_weights": curriculum.weights() if cfg.size_curriculum else None,
@@ -382,7 +384,7 @@ def train(cfg: TrainConfig, resume: str | None = None, init: str | None = None) 
         for it in range(start_iter, start_iter + cfg.iterations):
             t0 = time.time()
             if pending is None:
-                pending = submit()
+                pending = submit(it)
             main_f, picked, expl_f = pending
             parts = [f.result() for f in main_f]
             batch = {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
@@ -392,7 +394,7 @@ def train(cfg: TrainConfig, resume: str | None = None, init: str | None = None) 
             eparts = [f.result() for f in expl_f]
             # overlap: the workers play the next batch with these weights while the learner
             # updates them (one update of policy lag; PPO's ratio uses the recorded logp)
-            pending = submit() if cfg.overlap and it < last else None
+            pending = submit(it + 1) if cfg.overlap and it < last else None
             t1 = time.time()
             now = cfg.scheduled((it - start_iter) / max(cfg.iterations - 1, 1))
             for group in opt.param_groups + (critic_opt.param_groups if critic_opt else []):
@@ -423,6 +425,7 @@ def train(cfg: TrainConfig, resume: str | None = None, init: str | None = None) 
                 "decisions_per_s": round(n_dec / max(play_s, 1e-9)), **stats,
                 **({"lr": now["lr"]} if cfg.lr_final is not None else {}),
                 **({"entropy_coef": now["entropy"]} if cfg.entropy_final is not None else {}),
+                **({"shaping": now["shaping"]} if cfg.shaping else {}),
             }
             rec.update(league.summary())
             keep = {"critic": _cpu_state(critic)} if critic is not None else {}
