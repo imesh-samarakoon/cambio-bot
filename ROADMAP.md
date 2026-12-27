@@ -296,7 +296,10 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
     in total without the end term would change the objective (the user's call). The user's
     call (2026-12-26): try it, for the first half of a run only (`shaping_kind: fall`,
     `shaping_until: 0.5`), so slams are credited at once early and the real objective alone
-    decides the end. Runs: `configs/train/shaping/*-fall-half.yml`. Result: to come.
+    decides the end. Runs: `configs/train/shaping/*-fall-half.yml`. Result, standard: 1.09 vs
+    careful (plain seeds 0.96 / 1.09), ladder 1178 (1135 / 1183), and it slams every known
+    match (1.56 a game, 0.08 missed; careful 1.55 / 0.12, plain 0.54 / 0.11 missed). Behind
+    while shaping is on, ahead once it is off. slam-open: to come.
     (b) built, per the user (2026-12-26): a decision's kind is its phase, and a slam window
     where the player knows a match is a kind of its own (per phase alone would down-weight slam
     windows, ~a third of slam-open's decisions); `kind_weight` (the exponent on the kind's

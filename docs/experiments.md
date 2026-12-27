@@ -5,7 +5,21 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
-## 2026-12-26 · shaping by the fall in total, first half only (the user's variant of 3.21a): result to come
+## 2026-12-27 · the overnight push: 128x4, 4x the games, privileged critic, first-half shaping: result to come
+
+- **The user's call:** "really push the nets" overnight: a 128 x 4 net for 1,000 iterations
+  with 4x the games per iteration and the privileged critic; with the rare-decision fixes that
+  earned it (my call: first-half shaping, from its 64x2 result; not kind weights, which changed
+  nothing).
+- **Config:** `configs/train/big/net128x4-g3072-critic.yml`: the 1v1 base at 128x4 (standard
+  rules), 3,072 games an iteration, minibatch 16,384 in micro-batches of 2,048, lr 3e-4,
+  `critic: privileged`, `shaping: 0.05` / `fall` / `shaping_until: 0.5` (iterations 1-500).
+  Estimated ~20 s an iteration (~6 h).
+- **Compared with:** the 1v1 sweep's 128x4 (careful 1.10 / 1.06), the 64x2 runs (plain, critic,
+  4x batch, shaped), on one ladder; its iteration-500 checkpoint too (the end of shaping).
+- **Result:** to come.
+
+## 2026-12-26 · shaping by the fall in total, first half only (the user's variant of 3.21a): it slams everything it knows; 1.09 on the standard game
 
 - **Question (the user's):** credit slams at once early in training, then take the credit away
   halfway so the real objective alone shapes the finished player: does the early credit teach
@@ -18,7 +32,32 @@ config); `base` and `base-trial` predate it, and their commit is the one recorde
   halfway iteration (`scheduled`; the metrics log `shaping`).
 - **Config:** `configs/train/shaping/open-fall-half.yml` and `standard-fall-half.yml`, seed 0,
   750 iterations (shaping for iterations 1-375).
-- **Result:** to come.
+- **Run (standard):** commit da69b2e, 2026-12-27 00:10-00:47. The slam-open run was started
+  first and stopped at iteration ~55 (its long games made it a ~2 h run), to put the standard
+  result ahead of the overnight 128x4 run; it runs after that one.
+- **Result, standard** (careful 4,000 games, ±0.02; `cambio slams` 2,000; ladder 2,000, ±9):
+
+  | | vs careful | known slams a game | missed (knew a match) | ladder |
+  |---|---|---|---|---|
+  | **shaped, first half** | **1.09** | **1.56** | **0.08** | **1178** |
+  | plain seed 0 / seed 1 | 0.96 / 1.09 | 1.12 / 1.41 | 0.54 / 0.11 | 1135 / 1183 |
+  | privileged critic seed 0 | 1.06 | 1.26 | 0.27 | 1167 |
+  | careful | | 1.55 | 0.12 | |
+
+  Training's quick check against careful, blocks of 75 iterations, shaped vs plain seeds 0 / 1:
+  151-225 0.62 vs 0.85 / 0.80; 301-375 0.81 vs 0.93 / 0.93 (shaping on: behind); 451-525 1.00
+  vs 0.90 / 0.95; 676-750 1.04 vs 0.94 / 1.03 (off: ahead). Games stayed full length (22-37
+  decisions), unlike 3.21a's.
+- **What it means:**
+  - **It learned to slam: every known match, as often as careful,** missing fewer (0.08 a game
+    against careful's 0.12 and the plain seeds' 0.54 / 0.11). Across the 64x2 nets, missed
+    slams track strength.
+  - **Strength: +0.13 over the plain run of the same seed, level with the better seed** (1.09,
+    ladder 1178 vs 1183): within the seed spread on one seed, so not yet a proven gain. While
+    shaping is on it trails (it optimises a low total, not the result); once it is off it
+    climbs past both plain seeds.
+  - **Used in the overnight 128x4 run** (my call, flagged), off at its iteration 500.
+  - slam-open: result to come (after the 128x4 run).
 
 ## 2026-12-26 · weights by decision kind (ROADMAP 3.21b): no change; still no slams on slam-open
 
