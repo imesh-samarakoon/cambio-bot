@@ -202,11 +202,13 @@ network judges, during practice, whether a move turned out better or worse than 
   looked at: did things go better than the network expected at that moment? Moves that beat
   expectations become a little more likely, moves that disappointed a little less likely, and the
   win predictions are corrected. "A little" matters: big jumps make learning unstable.
-- **A coach who sees every card (being tested, ROADMAP 3.20).** "Better than expected" is only as
-  good as the expectation, and the network's own guess of its chances sees only what the player
-  sees, so it is close to a coin flip. As an option, a second network, used only in practice,
-  makes that guess while looking at every card on the table; the player still decides from its
-  own view, and the coach never plays.
+- **A coach who sees every card (tried, ROADMAP 3.20; off by default).** "Better than expected"
+  is only as good as the expectation, and the network's own guess of its chances sees only what
+  the player sees, so it is close to a coin flip. As an option, a second network, used only in
+  practice, makes that guess while looking at every card in every hand; the player still decides
+  from its own view, and the coach never plays. It guessed only a little better: at one against
+  one, the cards still to be drawn decide most games, and the coach cannot see those either. The
+  players it trained were about as strong as before (a small gain, within the run-to-run spread).
 - **Repeat** for 500 rounds, about 380,000 games and 15 million decisions, around 40 minutes on a
   laptop. Snapshots are kept along the way.
 

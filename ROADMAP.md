@@ -253,7 +253,7 @@ everywhere and never relearned slamming a card it knows (0.23 slams a game vs ca
 0.13-0.23 vs careful), and the value head's loss sits near a coin flip (~0.67), so every
 advantage is mostly noise. In order, after 3.17 says how much noise matters:
 
-20. **A privileged critic.** The value head is the baseline every advantage is measured
+20. [x] **A privileged critic.** The value head is the baseline every advantage is measured
     against; it sees only what the player sees, so its guess is close to a coin flip. During
     training only, give it the true game too: every hidden card (`encode.truth`, already built
     for the belief heads) as extra inputs to a critic of its own, while the policy still acts
@@ -262,7 +262,10 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
     (careful, ladder) at the same iterations, on two seeds. Built: `critic: privileged`
     (the policy's shape, its own optimizer; the network's own value head still trains, so its
     loss stays comparable). Runs: `configs/train/critic/` (the 1v1 64x2, seeds 0 and 1, 750
-    iterations), against the 1v1 sweep's 64x2 (0.96 / 1.09). Result: to come.
+    iterations), against the 1v1 sweep's 64x2 (0.96 / 1.09). Result: careful 1.06 / 1.08
+    (mean 1.07 vs 1.03), ladder 1167 / 1167 vs 1135 / 1183: within the seed spread. The
+    critic's loss is only a little lower (0.662 vs 0.671): with the hands known, the draws
+    still decide; the baseline's view was not the bottleneck. Off by default; 21 next.
 21. **Rare decisions.** The decisions that matter most can be a small share of all decisions
     (a slam on a known match among ~10 slam windows a game). Three fixes, each judged on
     slam-open (does it learn to slam what it knows, and to slam blind when it pays?) and on

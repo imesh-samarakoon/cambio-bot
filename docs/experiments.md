@@ -5,7 +5,7 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
-## 2026-12-26 · a privileged critic (ROADMAP 3.20): result to come
+## 2026-12-26 · a privileged critic (ROADMAP 3.20): a little sharper baseline, a gain within the seed spread
 
 - **Question:** the value head is the baseline every advantage is measured from, and its loss
   sits near a coin flip (0.67): does a baseline that sees every card give PPO a clearer signal?
@@ -20,7 +20,33 @@ config); `base` and `base-trial` predate it, and their commit is the one recorde
 - **Config:** `configs/train/critic/net64x2.yml` and `-s1`: the 1v1 sweep's 64x2 configs with
   `critic: privileged`, seeds 0 and 1, 750 iterations. Compared with `sweep-1v1-net64x2` /
   `-s1` (careful 0.96 / 1.09, ladder 1133 / 1201).
-- **Result:** to come.
+- **Run:** commit 5259fa4, 20:21-21:46 (`make sweep SWEEP=critic`; ~3.3 s an iteration).
+- **Result** (2 players; careful 4,000 games, ±0.02; ladder 2,000 games, ±9, the four nets on one
+  gauntlet: `runs/critic-ladder-vs-1v1.json`):
+
+  | | careful seed 0 / 1 | mean | ladder seed 0 / 1 |
+  |---|---|---|---|
+  | **64x2, privileged critic** | **1.06 / 1.08** | **1.07** | **1167 / 1167** |
+  | 64x2 (1v1 sweep) | 0.96 / 1.09 | 1.03 | 1135 / 1183 |
+
+  Value loss over the last 50 iterations: the critic 0.662 / 0.664, the network's own head
+  0.671 / 0.671 (as in runs without a critic). The critic's lead was large only early (0.60 vs
+  0.67 over iterations 1-100) and settled at ~0.01. Training's quick check against careful,
+  blocks of 100 iterations, seed 0 with vs without: 201-300 1.01 vs 0.88, 601-700 1.06 vs
+  0.89; seed 1 level throughout (501-600 1.03 vs 1.01).
+- **What it means:**
+  - **Seeing every card in the hands barely sharpens the baseline:** 0.662 against 0.671.
+    Once the players know their own hands, who wins is decided by the draws still to come,
+    which the critic cannot see either; this matches 3.15 (the deal decides little at 1v1).
+    The value head was not the bottleneck because of what it cannot see.
+  - **Strength: +0.04 on the mean, within the seed spread** (the two plain seeds differ by
+    0.13). The two critic seeds land close together (1.06 / 1.08, ladder 1167 / 1167); two
+    seeds are too few to call that steadier training.
+  - **Kept as an option, off by default** (`critic: shared`): ~1.3-1.5x the update time for a
+    gain we cannot separate from noise. Worth trying again where hidden cards matter more
+    (more players, or a memory cap).
+  - **For the plan:** the signal problem is not the baseline's view; 3.21 (rare decisions:
+    shaped rewards, per-phase weights, exploration) next.
 
 ## 2026-12-26 · bigger batches (ROADMAP 3.17): faster, smoother learning; the end within the seed spread
 
