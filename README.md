@@ -25,6 +25,7 @@ make check                                        # lint + tests
 .venv/bin/cambio kings runs/my-run/latest.pt       # king's swap: how often, and what the net knows
 .venv/bin/cambio keep careful runs/my-run/latest.pt  # does it keep a card it could still slam?
 .venv/bin/cambio duplicate runs/my-run/latest.pt careful  # how much does the deal decide?
+.venv/bin/cambio human                            # play careful yourself: p shows the odds; your Elo as you go
 .venv/bin/cambio plot runs/my-run                  # learning curves (runs/my-run/curves.png)
 .venv/bin/cambio info runs/my-run/latest.pt        # the commit, rules and config that made it
 .venv/bin/cambio profile --checkpoint runs/my-run/latest.pt  # where a training iteration's time goes

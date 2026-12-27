@@ -283,6 +283,23 @@ def test_standard_lets_anyone_slam_any_card_but_asks_only_who_knows_a_match():
     assert _who_is_asked(load_rules("classic"), seat0_knows=True) == []
     assert load_rules("classic") == RULES.with_(snap_others=False)
 
+
+def test_a_seat_asked_always_is_offered_every_slam_window():
+    """Game(ask_always=...) (3.22, a human at the table): that seat is asked after every discard,
+    whatever it knows; the other seats only when they remember a match."""
+    g = rigged(hands=[[card("5"), card("6"), card("2"), card("3")],
+                      [card("4"), card("9"), card("J"), card("Q")]],
+               deck_top=[card("8", "H")])
+    g.ask_always = frozenset({1})
+    g.step(A.DRAW_DECK)
+    g.step(A.DISCARD)   # an 8: nobody holds one
+    if g.phase == Phase.PEEK_OWN:
+        g.step(A.PASS)
+    assert g.phase == Phase.SNAP and g.actor == 1
+    g.step(A.PASS)
+    assert g.phase != Phase.SNAP
+    assert Game(RULES, 2, seed=0, ask_always=(1,)).ask_always == {1}
+
 def _slam_window(owner_knows, owner_first, seed):
     """Three players; seat 1 holds a 4 (slot 0); seats 0 and 2 know it; seat 0 discards a 4.
     -> who is asked first to slam."""
