@@ -5,7 +5,7 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
-## 2026-12-27 · the overnight push: 128x4, 4x the games, privileged critic, first-half shaping: result to come
+## 2026-12-27 · the overnight push: 128x4, 4x the games, privileged critic, first-half shaping: 1.14 vs careful, the strongest net yet
 
 - **The user's call:** "really push the nets" overnight: a 128 x 4 net for 1,000 iterations
   with 4x the games per iteration and the privileged critic; with the rare-decision fixes that
@@ -14,10 +14,37 @@ config); `base` and `base-trial` predate it, and their commit is the one recorde
 - **Config:** `configs/train/big/net128x4-g3072-critic.yml`: the 1v1 base at 128x4 (standard
   rules), 3,072 games an iteration, minibatch 16,384 in micro-batches of 2,048, lr 3e-4,
   `critic: privileged`, `shaping: 0.05` / `fall` / `shaping_until: 0.5` (iterations 1-500).
-  Estimated ~20 s an iteration (~6 h).
+  Estimated ~20 s an iteration (~6 h); it took 30 s (8 h 21 m, 00:51-09:12), from 36 s early
+  (long games) to 28 s late.
 - **Compared with:** the 1v1 sweep's 128x4 (careful 1.10 / 1.06), the 64x2 runs (plain, critic,
   4x batch, shaped), on one ladder; its iteration-500 checkpoint too (the end of shaping).
-- **Result:** to come.
+- **Result: the strongest net yet, by a little.**
+  - **vs careful: 1.14 ± 0.02** (4,000 games, 56.9% wins), against the 1v1 sweep's 128x4 at
+    1.10 / 1.06 and every 64x2 run at 0.96-1.09.
+  - **Ladder: 1194 ± 9, top**, against the next best 1183 (64x2 plain, seed 1), 1179 (128x4
+    plain, seed 0) and 1174 (64x2, 4x the games): ahead of each by one to two standard errors,
+    so a clear lead only over the field, not over the best single run. Its iteration-500
+    checkpoint, the last with shaping, rates 1120: everything above that was earned after
+    shaping switched off.
+  - **The curve, as at 64x2:** the in-training check sat at 0.7-0.9 vs careful while shaping
+    was on (iterations 100-500), rose from 0.83 to ~1.08 in the hundred iterations after it
+    switched off, then held at ~1.04 (noisy 120-game checks) to the end. Games shortened from
+    34 decisions early to 33 by iteration 500 and 26 at the end; entropy fell from 0.36 to 0.17.
+  - **Slams:** 1.59 known slams a game, 0.09 missed matches a game (careful 1.55 / 0.12), never a
+    blind slam or a known non-match.
+  - **The edge case** (its own known red king or joker): it slams a known joker 91% of the time,
+    and its red king 8% when the opponent does not know it, 59% when the opponent does (41
+    windows). It keeps the 64x2 runs' oddity (32% when known, never otherwise, under kind
+    weights), so it is probably the late-game window, not the roadmap's reasoning (an
+    opponent cannot slam your card under standard rules).
+  - **The critic** fitted better than the policy net's own value head throughout (loss 0.663 vs
+    0.674 at the end; 0.670 vs 0.675 at iteration 100), as at 64x2.
+  - **What it does not say:** which of the four changes (size, games, critic, shaping) earned
+    the gain. One seed, and size alone already gave 1.10 at 128x4. The 64x2 tests of the critic
+    and of 4x the games found no gain beyond the seed spread, so most likely it is size plus
+    first-half shaping, but this run cannot separate them.
+  - The run's directory, `runs/big-net128x4-g3072-critic`, holds the checkpoints (git-ignored);
+    the ladder is `runs/big-ladder.txt`.
 
 ## 2026-12-26 · shaping by the fall in total, first half only (the user's variant of 3.21a): it slams everything it knows; 1.09 on the standard game
 
