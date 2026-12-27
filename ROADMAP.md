@@ -299,7 +299,11 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
     decides the end. Runs: `configs/train/shaping/*-fall-half.yml`. Result, standard: 1.09 vs
     careful (plain seeds 0.96 / 1.09), ladder 1178 (1135 / 1183), and it slams every known
     match (1.56 a game, 0.08 missed; careful 1.55 / 0.12, plain 0.54 / 0.11 missed). Behind
-    while shaping is on, ahead once it is off. slam-open: to come.
+    while shaping is on, ahead once it is off. slam-open: to come. The overnight push (the
+    user's call, 2026-12-27): 128x4, 3,072 games an iteration, the privileged critic and
+    first-half fall shaping, 1,000 iterations (`configs/train/big/net128x4-g3072-critic.yml`):
+    1.14 vs careful, ladder 1194 (top; next 1183), 1.59 known slams and 0.09 missed a game. The
+    strongest net yet, though one run cannot say which change earned it.
     (b) built, per the user (2026-12-26): a decision's kind is its phase, and a slam window
     where the player knows a match is a kind of its own (per phase alone would down-weight slam
     windows, ~a third of slam-open's decisions); `kind_weight` (the exponent on the kind's
