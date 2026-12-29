@@ -5,7 +5,7 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
-## 2026-12-29 · card prediction at 2 to 8 players (ROADMAP 3.26)
+## 2026-12-29 · card prediction at 2 to 8 players (ROADMAP 3.26): one net for every size, calibrated at all of them
 
 - **The question (the user's):** one card predictor for any table size, steadier than the
   6-player one away from 6 (2026-12-28: at 2 players 2.54 nats vs counting 2.61, but
@@ -17,7 +17,31 @@ config); `base` and `base-trial` predate it, and their commit is the one recorde
   checkpoints; `predict-6p` re-scored on the widened code gives exactly what it did:
   2.298 nats a card on 400 6-player games, seed 12345, before and after). careful's call
   threshold at 7-8 is its 5-6 value (3), not tuned (my call).
-- **Result:** to come.
+- **Result:** 3,000 iterations in 6 h 25 m (~6.4 s an iteration), still improving slowly at
+  the end (held-out 2.354 at 825, 2.330 at 1,525, 2.314 at 3,000). Both predictors scored on
+  the same fresh games, 200 at each size from 2 to 8 (`cambio predict eval ... --players
+  2,3,4,5,6,7,8 --games 1400 --seed 99`, 1,886,245 hidden cards), nats a card (calibration
+  error):
+
+  | players | cards | counting | predict-6p | **predict-2to8** |
+  |---|---|---|---|---|
+  | 2 | 11,719 | 2.601 | 2.555 (0.040) | **2.341** (0.010) |
+  | 3 | 49,862 | 2.586 | 2.521 (0.050) | **2.355** (0.006) |
+  | 4 | 96,811 | 2.556 | 2.475 (0.036) | **2.360** (0.008) |
+  | 5 | 187,060 | 2.493 | 2.408 (0.023) | **2.309** (0.006) |
+  | 6 | 317,097 | 2.450 | **2.286** (0.005) | 2.293 (0.004) |
+  | 7 | 496,511 | 2.462 | 2.354 (0.023) | **2.312** (0.003) |
+  | 8 | 727,185 | 2.509 | 2.415 (0.031) | **2.337** (0.004) |
+  | all | 1,886,245 | 2.490 | 2.383 (0.025) | **2.322** (0.003) |
+
+  Accuracy, all sizes: 16.0% (counting 14.1%, predict-6p 15.5%); own card someone else looked
+  at: 1.824 nats, 32.8% (predict-6p 1.994, 29.2%).
+- **Reading:** the mixed net is better than the 6-player one at every size but 6, where it is
+  0.007 nats behind with a seventh of the 6-player games, and its calibration is 0.003-0.010
+  everywhere (the 6-player net's 0.023-0.050 away from 6). The gain over counting is largest at
+  small tables in nats (2 players: 0.26, against 0.05 for predict-6p), where it had been
+  smallest: what made 2 players hard for the 6-player net was never having seen them, not too
+  little information. `cambio table` now picks it by default.
 
 ## 2026-12-28 · the win model (ROADMAP 3.25): 0.10 bits a view better than chance; the card predictor's input adds nothing
 
