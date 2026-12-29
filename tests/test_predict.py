@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 import torch
 
+from cambio.env.encode import N_TOKENS
 from cambio.game import cards
 from cambio.nn.model import CambioNet
 from cambio.train import predict as P
@@ -24,7 +25,7 @@ def test_generate_is_deterministic_and_consistent():
         assert np.array_equal(a[k], b[k])
     r = len(a["n"])
     assert r > 0 and set(a["n"].tolist()) == {6}
-    assert a["slots"].shape[:2] == a["cards"].shape == (r, 48)
+    assert a["slots"].shape[:2] == a["cards"].shape == (r, N_TOKENS)
     assert np.allclose(a["count"].sum(1), 1, atol=1e-5)
 
 
@@ -90,3 +91,13 @@ def test_tiny_training_run(tmp_path):
     assert [r["iteration"] for r in recs] == [1, 2] and "eval" in recs[-1]
     m = P.eval_checkpoint(out / "latest.pt", games=2, device="cpu")
     assert m["cards"] > 0 and 0 < m["net"] < 5
+
+
+def test_scores_by_table_size():
+    cfg = P.PredictConfig(**TINY, players=[2, 8])
+    d = P.generate({"cfg": cfg.as_dict(), "seed": 3, "games": 6})
+    model = CambioNet(cfg.net_config())
+    m = P.evaluate(model, d, P.deck_prior(P.load_rules("standard")), "cpu", 6)
+    assert set(m["by_n"]) == set(d["n"].tolist()) <= {2, 8}
+    assert sum(v["cards"] for v in m["by_n"].values()) == m["cards"]
+    assert "players" in P.report(m) or len(m["by_n"]) == 1

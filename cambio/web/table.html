@@ -22,7 +22,7 @@
 
   main { display: grid; grid-template-columns: 1fr 300px; gap: 0; height: calc(100vh - 50px); }
   #table { display: grid; padding: 18px; gap: 10px;
-           grid-template-areas: "tl t tr" "c c c" "bl b br";
+           grid-template-areas: "tl t tr" "l c r" "bl b br";
            grid-template-columns: 1fr 1fr 1fr; grid-template-rows: auto 1fr auto;
            background: radial-gradient(ellipse at center, var(--felt) 0%, var(--felt-dark) 85%); }
   .seat { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px;
@@ -95,7 +95,7 @@
 let S = null, timer = null, busy = false;
 const $ = (id) => document.getElementById(id);
 
-for (let n = 2; n <= 6; n++) $("players").add(new Option(n, n));
+for (let n = 2; n <= 8; n++) $("players").add(new Option(n, n));
 
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} :

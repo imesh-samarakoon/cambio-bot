@@ -48,7 +48,7 @@ from cambio.env.encode import (
 from cambio.env.runner import play
 from cambio.game import Game, cards, load_rules
 from cambio.game import actions as A
-from cambio.nn.model import CambioNet, NetConfig
+from cambio.nn.model import CambioNet, NetConfig, load_state
 from cambio.train.ppo import _device
 from cambio.train.rollout import _init_worker
 
@@ -229,6 +229,8 @@ def evaluate(model: CambioNet, data: dict, prior: np.ndarray, device, history,
     k = len(GROUPS)
     sums = {m: np.zeros(k) for m in ("net", "count", "prior", "net_acc", "count_acc", "n")}
     bins = np.zeros((10, 3))  # per bin: count, sum of confidence, sum of correct
+    per_n = np.zeros((A.MAX_SEATS + 1, 4))  # by table size: cards, net, count nats, net hits
+    bins_n = np.zeros((A.MAX_SEATS + 1, 10, 3))
     logprior = torch.log(torch.tensor(prior, dtype=torch.float32, device=device))
     for s in range(0, len(data["n"]), chunk):
         b = to_device(data, slice(s, s + chunk), device)
@@ -253,6 +255,14 @@ def evaluate(model: CambioNet, data: dict, prior: np.ndarray, device, history,
         bi = (conf * 10).long().clamp(max=9)
         for col, x in enumerate((torch.ones_like(conf), conf, net_hit)):
             bins[:, col] += torch.zeros(10, device=device).index_add_(0, bi, x).cpu().numpy()
+        size = b["n"].long().unsqueeze(1).expand(-1, N_TOKENS)[sel]
+        for col, x in enumerate((torch.ones_like(conf), net_nll, cnt_nll, net_hit)):
+            per_n[:, col] += torch.zeros(A.MAX_SEATS + 1, device=device).index_add_(
+                0, size, x).cpu().numpy()
+        cell = size * 10 + bi
+        for col, x in enumerate((torch.ones_like(conf), conf, net_hit)):
+            bins_n[..., col] += torch.zeros((A.MAX_SEATS + 1) * 10, device=device).index_add_(
+                0, cell, x).cpu().numpy().reshape(A.MAX_SEATS + 1, 10)
     model.train()
     n = sums["n"]
     out = {"cards": int(n.sum())}
@@ -263,6 +273,12 @@ def evaluate(model: CambioNet, data: dict, prior: np.ndarray, device, history,
     out["n_by"] = [int(x) for x in n]
     used = bins[:, 0] > 0
     out["ece"] = float(np.abs(bins[used, 1] - bins[used, 2]).sum() / max(bins[:, 0].sum(), 1))
+    out["by_n"] = {
+        int(k): {"cards": int(per_n[k, 0]), "net": float(per_n[k, 1] / per_n[k, 0]),
+                 "count": float(per_n[k, 2] / per_n[k, 0]),
+                 "net_acc": float(per_n[k, 3] / per_n[k, 0]),
+                 "ece": float(np.abs(bins_n[k, :, 1] - bins_n[k, :, 2]).sum() / per_n[k, 0])}
+        for k in range(A.MAX_SEATS + 1) if per_n[k, 0]}
     return out
 
 
@@ -278,6 +294,13 @@ def report(m: dict) -> str:
                          m["count_acc_by"][i], m["net_acc_by"][i]))
     for name, n, pr, ct, nt, ca, na in rows:
         lines.append(f"{name:22} {n:>8,} {pr:>7.3f} {ct:>7.3f} {nt:>7.3f}   {ca:>7.1%} {na:>7.1%}")
+    by_n = m.get("by_n") or {}
+    if len(by_n) > 1:
+        lines.append(f"{'':22} {'cards':>8} {'':>7} {'count':>7} {'net':>7}   {'':>7} "
+                     f"{'acc net':>7}   calib.")
+        for k, d in sorted(by_n.items()):
+            lines.append(f"{f'{k} players':22} {d['cards']:>8,} {'':>7} {d['count']:>7.3f} "
+                         f"{d['net']:>7.3f}   {'':>7} {d['net_acc']:>7.1%}   {d['ece']:.3f}")
     lines.append(f"log loss in nats per hidden card; the net is {bits:+.3f} bits/card better than "
                  f"counting; calibration error {m['ece']:.3f}")
     return "\n".join(lines)
@@ -422,18 +445,21 @@ def load(path, device="cpu") -> tuple[CambioNet, PredictConfig]:
     ck = torch.load(path, map_location=device, weights_only=False)
     cfg = PredictConfig(**ck["predict"])
     model = CambioNet(cfg.net_config()).to(device)
-    model.load_state_dict(ck["state"])
+    load_state(model, ck["state"])
     model.eval()
     return model, cfg
 
 
 def eval_checkpoint(path, games: int = 400, seed: int = 12345, device: str = "auto",
-                    agents: list[str] | None = None) -> dict:
-    """Score a checkpoint on fresh games (``agents``: who plays them; default its own)."""
+                    agents: list[str] | None = None, players: list[int] | None = None) -> dict:
+    """Score a checkpoint on fresh games (``agents``: who plays them, ``players``: the table
+    sizes; default its own)."""
     device = _device(device)
     model, cfg = load(path, device)
     if agents:
         cfg.agents = agents
+    if players:
+        cfg.players = players
     data = generate({"cfg": cfg.as_dict(), "seed": seed, "games": games})
     rules = load_rules(cfg.rules, **cfg.rules_overrides)
     return evaluate(model, data, deck_prior(rules), device, cfg.net.get("history", 6))

@@ -10,7 +10,14 @@ import torch
 from cambio.agents.base import RandomAgent
 from cambio.agents.heuristic import HeuristicAgent
 from cambio.agents.neural import NeuralAgent
-from cambio.env.encode import GLOBAL_DIM, N_TOKENS, SLOT_DIM, encode_batch
+from cambio.env.encode import (
+    GLOBAL_DIM,
+    N_TOKENS,
+    SLOT_DIM,
+    HistLayout,
+    encode_batch,
+    global_layout,
+)
 from cambio.env.runner import play
 from cambio.eval.arena import evaluate
 from cambio.game import Game, load_rules
@@ -161,6 +168,70 @@ def test_a_checkpoint_from_before_skip_empty_keeps_its_behaviour(tmp_path):
     new = CambioNet(NetConfig(d_model=32, layers=1, heads=2))
     new.load_state_dict(net.state_dict())  # same weights, empty slots now skipped: differs
     assert not torch.allclose(new(*batch)[1], net(*batch)[1])
+
+
+def _narrow(net: CambioNet, seats: int) -> dict:
+    """net's state as a ``seats``-seat build of the code would have saved it, after zeroing what
+    the extra seats read and write in ``net`` itself (so both compute the same function)."""
+    grow = A.MAX_SEATS - seats
+    st = {k: v.clone() for k, v in net.state_dict().items()}
+    keep = []
+    for name, (_, size) in global_layout(seats).items():
+        start = global_layout()[name][0]
+        keep.extend(range(start, start + size))
+    gone = sorted(set(range(GLOBAL_DIM)) - set(keep))
+    at = SLOT_DIM + HistLayout(6, seats).dim
+    with torch.no_grad():
+        net.glob_in.weight[:, gone] = 0
+        net.slot_in.weight[:, at: at + grow] = 0
+        net.seat_emb[seats:] = 0
+        for head in (net.value_head[2], net.total_head):
+            head.weight[seats:] = 0
+            head.bias[seats:] = 0
+    st = {k: v.clone() for k, v in net.state_dict().items()}
+    st["glob_in.weight"] = st["glob_in.weight"][:, keep]
+    w = st["slot_in.weight"]
+    st["slot_in.weight"] = torch.cat([w[:, :at], w[:, at + grow:]], 1)
+    st["seat_emb"] = st["seat_emb"][:seats]
+    for head in ("value_head.2", "total_head"):
+        for part in ("weight", "bias"):
+            st[f"{head}.{part}"] = st[f"{head}.{part}"][:seats]
+    return st
+
+
+def test_a_six_seat_checkpoint_loads_and_plays_as_before(tmp_path):
+    """MAX_SEATS went from 6 to 8 (2026-12-29): an older checkpoint widens on load and computes
+    exactly what it did at every table size it knew."""
+    from cambio.stamp import observation
+
+    torch.manual_seed(0)
+    net = CambioNet(NetConfig(d_model=32, layers=1, heads=2, belief=True, history=6))
+    old = _narrow(net, 6)
+    assert old["seat_emb"].shape[0] == 6
+    obs = {**observation(), "max_seats": 6, "global_dim": GLOBAL_DIM - 6,
+           "n_actions": A.SLOT_BASE + 6 * A.MAX_SLOTS}
+    torch.save({"config": net.config_dict(), "state": old, "stamp": {"observation": obs}},
+               tmp_path / "six.pt")
+    wide, _ = load(tmp_path / "six.pt")
+    for k, v in net.state_dict().items():
+        torch.testing.assert_close(wide.state_dict()[k], v)
+    gs = [_midgame(seed=s, n=n) for s, n in enumerate((2, 3, 6, 6))]
+    views = [g.view(g.actor, history=True) for g in gs]
+    slots, glob, mask, n = (torch.from_numpy(x) for x in encode_batch(views, RULES.values,
+                                                                      history=6))
+    torch.testing.assert_close(wide(slots, glob, mask, n), net(slots, glob, mask, n))
+    with pytest.raises(ValueError, match="observation layout"):  # other changes still refuse
+        torch.save({"config": net.config_dict(), "state": old,
+                    "stamp": {"observation": {**obs, "slot_dim": 1}, "commit": "abc"}},
+                   tmp_path / "bad.pt")
+        load(tmp_path / "bad.pt")
+
+
+def test_eight_players_play_to_the_end():
+    g = Game(RULES, 8, seed=3)
+    agents = [HeuristicAgent(RULES) for _ in range(8)]
+    play([g], [agents])
+    assert g.over and len(g.scores) == 8
 
 
 def test_neural_agent_plays_full_games_with_memory_caps():

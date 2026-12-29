@@ -29,7 +29,7 @@ from cambio.eval.arena import EvalResult, SizeResult, evaluate
 from cambio.eval.samples import sample_game, save_game
 from cambio.game import actions as A
 from cambio.game import cards, load_rules
-from cambio.nn.model import CambioNet, NetConfig, load, save
+from cambio.nn.model import CambioNet, NetConfig, load, load_state, save
 from cambio.stamp import stamp
 from cambio.train.config import TrainConfig
 from cambio.train.curriculum import SizeCurriculum
@@ -313,7 +313,7 @@ def train(cfg: TrainConfig, resume: str | None = None, init: str | None = None) 
     if cfg.critic == "privileged":
         critic = CambioNet(cfg.critic_net())
         if "critic" in ckpt:
-            critic.load_state_dict(ckpt["critic"])
+            load_state(critic, ckpt["critic"])
         prepare(critic.to(device).eval(), cfg)
         critic_opt = torch.optim.AdamW(critic.parameters(), lr=cfg.lr)
     league = League(cfg.pool_size, cfg.pfsp)

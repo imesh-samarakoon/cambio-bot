@@ -15,7 +15,9 @@ What a slot action means per phase:
 
 from __future__ import annotations
 
-MAX_SEATS = 6
+# 8 since 2026-12-29 (was 6; the 2-8 player card predictor). Slot actions are seat-major, so
+# seats 0-5 keep their indices; ``model.fit_seats`` widens a 6-seat checkpoint on load.
+MAX_SEATS = 8
 # The table sizes trained and measured at by default (2026-12-26: 1v1 only; 4 players only from
 # 2026-12-25). The engine and the network still handle 2 to MAX_SEATS.
 TABLE_SIZES = (2,)

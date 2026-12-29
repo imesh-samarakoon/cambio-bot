@@ -5,6 +5,20 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-29 · card prediction at 2 to 8 players (ROADMAP 3.26)
+
+- **The question (the user's):** one card predictor for any table size, steadier than the
+  6-player one away from 6 (2026-12-28: at 2 players 2.54 nats vs counting 2.61, but
+  calibration error 0.04 against 0.006 at 6).
+- **Setup:** `configs/predict/2to8.yml`: as `base.yml` (128 x 4, history 6, careful at every
+  seat, keep 0.25, 256 games an iteration, AdamW 3e-4, cosine to 10%) but each game's size
+  drawn uniformly from 2-8 and 3,000 iterations (each size gets a seventh of the games); ~6 s
+  an iteration. Needed tables of 7 and 8: `MAX_SEATS` 6 -> 8 (`fit_seats` widens older
+  checkpoints; `predict-6p` re-scored on the widened code gives exactly what it did:
+  2.298 nats a card on 400 6-player games, seed 12345, before and after). careful's call
+  threshold at 7-8 is its 5-6 value (3), not tuned (my call).
+- **Result:** to come.
+
 ## 2026-12-28 · the win model (ROADMAP 3.25): 0.10 bits a view better than chance; the card predictor's input adds nothing
 
 - **The question (the user's):** from what one player knows, plus the card predictor's read

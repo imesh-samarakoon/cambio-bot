@@ -379,6 +379,13 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
     56% from round 4); the card predictor's input adds nothing measurable (1.368 vs 1.369
     nats); see docs/experiments.md.
 
+26. [ ] **A card predictor for every table size** (the user's call, 2026-12-29): the 3.23
+    predictor trained at 2 to 8 players (each game's size uniform), for steadier odds at any
+    table. Tables go to 8 (`MAX_SEATS` 6 -> 8; older checkpoints widen on load and play as
+    before; careful's call threshold at 7-8 carried over from 5-6, my call, not tuned); the
+    table UI seats 7 and 8. Scored by table size against counting and against `predict-6p`.
+    `configs/predict/2to8.yml`.
+
 ## Phase 4: variations of optimal play
 
 1. **Memory-cap sweep.** Train at caps ∞, 8, 6, 5, 4, 3, 2 (`configs/train/memory5.yml` is the template); plot strength against cap; mixed tables (capped vs uncapped).

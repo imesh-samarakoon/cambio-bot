@@ -27,7 +27,7 @@ import yaml
 from cambio.env.encode import S_OCC, encode_batch
 from cambio.game import Game
 from cambio.game import actions as A
-from cambio.nn.model import CambioNet, NetConfig
+from cambio.nn.model import CambioNet, NetConfig, load_state
 from cambio.train import predict as P
 from cambio.train.ppo import _device
 
@@ -61,6 +61,8 @@ class Win:
 
     def __init__(self, model: CambioNet, cfg: WinConfig, predictor: CambioNet | None):
         self.model, self.cfg, self.predictor = model, cfg, predictor
+        # the table sizes it was trained at: elsewhere its chances are a guess
+        self.sizes = set(cfg.players if isinstance(cfg.players, list) else [cfg.players])
 
     def card_probs(self, b: dict) -> torch.Tensor | None:
         if self.predictor is None:
@@ -198,7 +200,7 @@ def load(path, device="cpu") -> Win:
     ck = torch.load(path, map_location=device, weights_only=False)
     cfg = WinConfig(**ck["winprob"])
     model = CambioNet(cfg.net_config()).to(device)
-    model.load_state_dict(ck["state"])
+    load_state(model, ck["state"])
     model.eval()
     return Win(model, cfg, _load_predictor(cfg.predictor, device))
 
