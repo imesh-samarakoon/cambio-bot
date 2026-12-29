@@ -5,7 +5,7 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
-## 2026-12-28 · the win model (ROADMAP 3.25)
+## 2026-12-28 · the win model (ROADMAP 3.25): 0.10 bits a view better than chance; the card predictor's input adds nothing
 
 - **The question (the user's):** from what one player knows, plus the card predictor's read
   of the cards it does not know, how well can each player's chance of winning be predicted?
@@ -19,7 +19,32 @@ config); `base` and `base-trial` predate it, and their commit is the one recorde
   seeds. Held out: 800 games. The predictor saw only 6-player games; below 6 its input is off
   its training (it still beats counting there, 2026-12-28), but the win model is trained on
   what it gives at every size.
-- **Result:** to come.
+- **Result:** both trained to 2,000 iterations (base 1 h 15 m, ablation 1 h). Scored on the
+  same 2,000 held-out games (`cambio winprob eval ... --games 2000 --seed 7`, 114,131 views):
+
+  | | chance | with cards | no cards |
+  |---|---|---|---|
+  | who wins (nats a view) | 1.518 | **1.368** | 1.369 |
+  | your own chance (nats) | 0.523 | **0.450** | 0.450 |
+  | Brier (your chance) | 0.151 | 0.125 | 0.125 |
+  | the favourite wins | 27.4% | **44.7%** | 44.5% |
+  | calibration error | | 0.006 | 0.006 |
+
+  By table size (who wins, nats; favourite wins), with cards: 2 players 0.623 vs 0.693
+  (67.7% vs 54.3%); 3: 0.982 vs 1.099 (53.0% vs 36.6%); 4: 1.233 vs 1.386 (47.1% vs 28.7%);
+  5: 1.455 vs 1.609 (40.6% vs 23.9%); 6: 1.621 vs 1.792 (39.9% vs 21.7%). By round (one
+  round = n turns): round 1 1.528 vs 1.552 (33.0%), round 2 1.480 (38.3%), round 3 1.373
+  (46.1%), round 4+ 1.178 vs 1.455 (56.0%). The ablation is within 0.003 nats of the base on
+  every row, either side.
+- **Reading:** a player's view says a fair amount about who will win: the favourite wins 1.6x
+  as often as chance overall, and more as the game goes on (at round 1 almost nothing is
+  known; by round 4 the favourite wins 56%). The card predictor's input adds nothing
+  measurable, because it is a function of the same view the win net already reads (the same
+  architecture, the same history): with 512k games of outcomes to learn from, the win net
+  learns whatever it needs of the card read itself. The predictor's sharpest gains were on
+  cards someone else looked at (2026-12-28), and those matter little to who ends lowest. The
+  base keeps the input (the user's design, and it costs nothing in accuracy); the table
+  shows the base's chances as badges.
 
 ## 2026-12-28 · card prediction at 6 players (ROADMAP 3.23, a side project): 0.24 bits a card better than counting
 
