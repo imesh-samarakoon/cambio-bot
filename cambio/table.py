@@ -32,11 +32,16 @@ from cambio.human import CLASS_NAMES, OUT, Table
 from cambio.stamp import rules_hash
 
 SUITS = "♥♦♣♠"
-PREDICTOR = "runs/predict-6p/latest.pt"
+# the card predictor "auto" picks: the first that exists (2-8 players since 2026-12-29)
+PREDICTORS = ("runs/predict-2to8/latest.pt", "runs/predict-6p/latest.pt")
+PREDICTOR = "auto"
 WINPROB = "runs/winprob/latest.pt"
 # where each seat sits, by how many seats after you it plays (play goes clockwise)
+# each seat's place on the page, clockwise from the human at the bottom
 AREAS = {2: ["b", "t"], 3: ["b", "tl", "tr"], 4: ["bl", "tl", "tr", "br"],
-         5: ["b", "bl", "tl", "tr", "br"], 6: ["b", "bl", "tl", "t", "tr", "br"]}
+         5: ["b", "bl", "tl", "tr", "br"], 6: ["b", "bl", "tl", "t", "tr", "br"],
+         7: ["b", "bl", "l", "tl", "tr", "r", "br"],
+         8: ["b", "bl", "l", "tl", "t", "tr", "r", "br"]}
 VERBS = {Phase.HOLD: "keep the drawn card in its place", Phase.PEEK_OWN: "look at it",
          Phase.PEEK_OTHER: "look at it", Phase.KING_OWN: "look at it",
          Phase.KING_OTHER: "look at it", Phase.SWAP_OWN: "pick it to switch",
@@ -67,6 +72,9 @@ class Session:
         self.rng = random.Random(seed)
         self.lock = threading.Lock()
         self.model = self.win = None
+        if predictor == "auto":
+            predictor = next((p for p in PREDICTORS if Path(p).exists()), None)
+        self.predictor_path = predictor
         if predictor and Path(predictor).exists():
             from cambio.train import predict
 
@@ -155,7 +163,7 @@ class Session:
             from cambio.train.predict import read_table
 
             beliefs, deck = read_table(self.model, g, me, getattr(self, "history", 6))
-            if self.win is not None:
+            if self.win is not None and g.n in self.win.sizes:
                 from cambio.train.winprob import win_chances
 
                 win = win_chances(self.win, g, me)
@@ -195,7 +203,7 @@ class Session:
         return {
             "players": g.n, "me": me, "over": over, "probs": self.probs,
             "predictor": "net" if self.model is not None else "counting",
-            "winmodel": self.win is not None, "class_names": CLASS_NAMES,
+            "winmodel": self.win is not None and g.n in self.win.sizes, "class_names": CLASS_NAMES,
             "opponent": self.opponent, "seats": seats,
             "deck": {"size": len(g.deck), "probs": dist_json(deck, rules) if deck is not None
                      else None, "option": next((o for o in fixed if o["action"] == A.DRAW_DECK),

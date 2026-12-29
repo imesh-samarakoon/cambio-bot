@@ -35,7 +35,7 @@ def _play_out(s: Session, rng: random.Random, probs_seen: list) -> dict:
     raise AssertionError("game did not end")
 
 
-@pytest.mark.parametrize("n", [2, 3, 4, 5, 6])
+@pytest.mark.parametrize("n", [2, 3, 4, 5, 6, 7, 8])
 def test_a_game_plays_to_the_end_at_every_size(n, tmp_path):
     s = Session(RULES, players=n, probs=True, predictor=None, winprob=None, out=tmp_path, seed=n)
     seen: list = []

@@ -35,7 +35,8 @@ from cambio.game.rules import Rules
 # of heuristics and a field of the base model (docs/experiments.md): lower thresholds at bigger
 # tables. Requiring a lead over the best opponent's estimate made no measurable difference
 # (opponents' unknown cards keep their estimates high), so call_lead defaults to 0.
-CALL_MAX = {2: 4.0, 3: 4.0, 4: 4.0, 5: 3.0, 6: 3.0}
+# 7 and 8 (2026-12-29, when tables went to 8): the 5-6 value carried over, not tuned.
+CALL_MAX = {2: 4.0, 3: 4.0, 4: 4.0, 5: 3.0, 6: 3.0, 7: 3.0, 8: 3.0}
 
 
 class CarefulAgent(Agent):

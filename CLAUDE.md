@@ -4,7 +4,7 @@ Guidance for Claude Code (claude.ai/code) in this repository.
 
 cambio-bot trains neural agents to play the card game Cambio by self-play, 1v1 (2 players) for
 now (`actions.TABLE_SIZES`, the default for training and every eval command; the engine and the
-network handle 2 to 6) and under different memory limits, then studies how they play. `ROADMAP.md` is the
+network handle 2 to 8, `actions.MAX_SEATS`, 6 until 2026-12-29) and under different memory limits, then studies how they play. `ROADMAP.md` is the
 ordered plan (one item per PR); `docs/rules.md` is the rules as implemented, with every
 assumption; `docs/experiments.md` logs each training run's config, commit and result;
 `docs/how-it-works.md` is the non-technical tour (keep it true when what a network sees, does
@@ -33,8 +33,8 @@ make sweep     # ROADMAP 3.7 in the background (scripts/sweep.sh; resumable); sw
 .venv/bin/cambio --rules slam-open slams runs/x/latest.pt    # slam windows: known, blind, missed
 .venv/bin/cambio --rule snap_owner_first=true eval ...           # any rule override, any command
 .venv/bin/cambio human [--opponent careful] [--probs]          # play it yourself; record + Elo in runs/human/
-.venv/bin/cambio predict train [--config configs/predict/base.yml]  # card predictor (3.23); eval|show CKPT
-.venv/bin/cambio table [--players 4] [--probs]                   # play 2-6 players in the browser
+.venv/bin/cambio predict train [--config configs/predict/2to8.yml]  # card predictor (3.23, 3.26); eval|show CKPT
+.venv/bin/cambio table [--players 4] [--probs]                   # play 2-8 players in the browser
 .venv/bin/cambio winprob train [--config configs/winprob/base.yml]  # win model (3.25); eval CKPT
 ```
 
@@ -73,10 +73,11 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
   window (`Game(ask_always=...)`), card-counting probabilities, each game saved to
   `runs/human/games.jsonl`, an Elo from `ladder.fit` against the gauntlet calibrated at two
   players under the rules in play (cached per rules hash).
-- `table.py`: `cambio table`: 2-6 player games in the browser (`web/table.html`, served from
+- `table.py`: `cambio table`: 2-8 player games in the browser (`web/table.html`, served from
   this process on 127.0.0.1): corners, 2-column hands, the turns go round one decision at a
   time; hover a hidden card or the deck for probabilities (`predict.read_table`: the card
-  predictor, or counting without one). Reuses `human.Table` for the move text; games recorded
+  predictor, `runs/predict-2to8` else `runs/predict-6p`, or counting without one; win
+  chances only at the table sizes the win model was trained at). Reuses `human.Table` for the move text; games recorded
   with `players` (only heads-up ones count toward the human Elo).
 - `nn/model.py`: `CambioNet`, transformer over position tokens, pointer policy head, per-seat
   win-share value head; belief heads (`belief`: each card's class, each seat's total, auxiliary
@@ -84,6 +85,8 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
   load) and are on in `base.yml` (1v1 only since 2026-12-26). **Feed-forward on purpose**: no RNN, so the engine's memory cap binds.
   Only card positions attend (`skip_empty`), packed to the longest row: about half the
   arithmetic; checkpoints saved before it load with `skip_empty=False` and play as trained.
+  `MAX_SEATS` went from 6 to 8 (2026-12-29): `fit_seats` widens a 6-seat checkpoint on load
+  (`load_state`; zeros for every new seat's inputs and outputs), so it computes what it did.
   The learner's trunk runs on at most `trunk_rows` (1,024) rows at a time, sorted by length:
   the same function, 1.4-2x faster updates on MPS (ROADMAP 2.11). `micro_batch` splits a
   minibatch's forward/backward into pieces before one optimizer step: the same update in less
@@ -98,9 +101,9 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
   while the learner updates, one update of lag), `profile.py` (`cambio profile`: rollouts, update
   and evaluation timed by section, by wrapping the real functions, not copies).
 - `train/predict.py`: `cambio predict` (3.23, a side project): a `CambioNet` trained only on its
-  belief card head, supervised, at 6 players on games by fixed agents (careful), every player's
+  belief card head, supervised, at 6 players (`base.yml`) or 2 to 8 (`2to8.yml`, 3.26) on games by fixed agents (careful), every player's
   view sampled at every decision; scored in nats per hidden card against the deck prior and
-  exact card counting (`human.unseen`), by whose card and whether anyone looked at it.
+  exact card counting (`human.unseen`), by whose card, whether anyone looked at it, and table size.
 - `train/winprob.py`: `cambio winprob` (3.25): a `CambioNet` whose value head is trained,
   supervised on outcomes, to give each player's chance of winning from one player's View plus
   the card predictor's distributions (`card_probs` on the slot tokens; `predictor: null` without

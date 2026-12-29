@@ -113,8 +113,8 @@ def test_the_diagnostic_runs_on_a_net_that_reads_the_move_history():
 
 
 def test_the_recorder_does_not_change_the_game():
-    games = [Game(RULES, 3, seed=s) for s in range(60)]
-    twins = [Game(RULES, 3, seed=s) for s in range(60)]
+    games = [Game(RULES, 3, seed=s) for s in range(200)]  # a random net seldom reaches a king
+    twins = [Game(RULES, 3, seed=s) for s in range(200)]
     rec, b, c = KingRecorder(_agent(), RULES), _agent(seed=2), _agent(seed=3)
     play(games, [[rec, b, c] for _ in games])
     a, b, c = _agent(), _agent(seed=2), _agent(seed=3)

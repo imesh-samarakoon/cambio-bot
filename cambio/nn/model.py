@@ -27,7 +27,19 @@ from dataclasses import asdict, dataclass
 import torch
 from torch import nn
 
-from cambio.env.encode import GLOBAL_DIM, N_TOKENS, S_LOOK, S_OCC, S_PEND, S_SEL, SLOT_DIM, hist_dim
+from cambio.env.encode import (
+    GLOBAL_DIM,
+    N_TOKENS,
+    S_LOOK,
+    S_OCC,
+    S_PEND,
+    S_SEL,
+    SLOT_DIM,
+    HistLayout,
+    global_layout,
+    hist_dim,
+    hist_turns,
+)
 from cambio.game import actions as A
 from cambio.game import cards
 
@@ -190,12 +202,68 @@ def save(model: CambioNet, path, **extra) -> None:
     torch.save({"config": model.config_dict(), "state": model.state_dict(), **extra}, path)
 
 
+def fit_seats(state: dict, cfg: NetConfig) -> dict:
+    """A state dict saved when MAX_SEATS was smaller (6 until 2026-12-29), widened to this code's
+    MAX_SEATS: every new seat's input columns and output rows are zeros and its embedding is
+    zero, so at the table sizes it was trained for the net computes exactly what it did.
+    A state already this wide comes back unchanged."""
+    old = state["seat_emb"].shape[0]
+    new = A.MAX_SEATS
+    if old == new:
+        return state
+    if old > new:
+        raise ValueError(f"checkpoint has {old} seats, this code at most {new}")
+    state = dict(state)
+    grow = new - old
+    # global input: each block keeps its offset in the new layout, seat-sized blocks grow
+    w = state["glob_in.weight"]
+    cols = []
+    lay_new = global_layout(new)
+    for name, (_, size) in global_layout(old).items():
+        start = lay_new[name][0]
+        cols.extend(range(start, start + size))
+    wide = w.new_zeros(w.shape[0], GLOBAL_DIM)
+    wide[:, cols] = w
+    state["glob_in.weight"] = wide
+    # slot input: the history's per-seat "seen" flags end the history block; insert after them
+    if cfg.history:
+        at = SLOT_DIM + HistLayout(hist_turns(cfg.history), old).dim
+        w = state["slot_in.weight"]
+        state["slot_in.weight"] = torch.cat(
+            [w[:, :at], w.new_zeros(w.shape[0], grow), w[:, at:]], 1)
+    e = state["seat_emb"]
+    state["seat_emb"] = torch.cat([e, e.new_zeros(grow, *e.shape[1:])])
+    for head in ("value_head.2", "total_head"):  # per-seat outputs; absent seats are masked
+        if head + ".weight" in state:
+            for part in ("weight", "bias"):
+                t = state[f"{head}.{part}"]
+                state[f"{head}.{part}"] = torch.cat([t, t.new_zeros(grow, *t.shape[1:])])
+    return state
+
+
+def _fits(built_for: dict, now: dict) -> bool:
+    """A stamped layout loads if it is this code's, or this code's with fewer seats."""
+    if built_for == now:
+        return True
+    s = built_for.get("max_seats", now["max_seats"])
+    seats_only = {**built_for, "max_seats": now["max_seats"],
+                  "global_dim": built_for.get("global_dim", 0) + 3 * (now["max_seats"] - s),
+                  "n_actions": built_for.get("n_actions", 0) + (now["max_seats"] - s)
+                  * now["max_slots"]}
+    return s < now["max_seats"] and seats_only == now
+
+
+def load_state(model: CambioNet, state: dict) -> None:
+    """``load_state_dict`` through ``fit_seats``: older (fewer-seat) checkpoints load too."""
+    model.load_state_dict(fit_seats(state, model.cfg))
+
+
 def load(path, map_location="cpu") -> tuple[CambioNet, dict]:
     ckpt = torch.load(path, map_location=map_location, weights_only=False)
     from cambio.stamp import observation
 
     built_for = (ckpt.get("stamp") or {}).get("observation")
-    if built_for and built_for != observation():
+    if built_for and not _fits(built_for, observation()):
         raise ValueError(f"{path} was built for observation layout {built_for}, the code now "
                          f"has {observation()}: retrain, or check out commit "
                          f"{ckpt['stamp']['commit']}")
@@ -205,7 +273,7 @@ def load(path, map_location="cpu") -> tuple[CambioNet, dict]:
            "privileged": False, "card_probs": False}
     model = CambioNet(NetConfig(**{**old, **ckpt["config"]}))
     try:
-        model.load_state_dict(ckpt["state"])
+        load_state(model, ckpt["state"])
     except RuntimeError as e:  # unstamped checkpoints from before the layout changed
         raise ValueError(f"{path} does not fit this code's network (saved before an encoding "
                          f"change; see docs/experiments.md for the commit): {e}") from None

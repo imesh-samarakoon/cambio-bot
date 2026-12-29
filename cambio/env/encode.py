@@ -50,13 +50,13 @@ def hist_turns(history) -> int:
 class HistLayout:
     """Where the history columns are, for a net that reads ``turns`` turns."""
 
-    def __init__(self, turns: int):
+    def __init__(self, turns: int, seats: int = A.MAX_SEATS):
         self.turns = turns
         self.slam = turns * len(TURN_FEATURES)
         self.age = self.slam + 2
         self.how = self.age + 1
         self.seen = self.how + len(SLOT_HOW)  # one flag per relative seat: looked at this card
-        self.dim = self.seen + A.MAX_SEATS
+        self.dim = self.seen + seats
 
 
 def hist_dim(history) -> int:
@@ -72,16 +72,22 @@ H_AGE_ROUNDS = 5.0
 H_SLAM_ROUNDS = 3.0
 
 # global features
-_G = {}
-_off = 0
-for _name, _size in [
-    ("phase", N_PHASES), ("n", A.MAX_SEATS - 1), ("held", _CLS), ("held_pub", 1),
-    ("top", _CLS), ("counts", cards.N_CLASSES), ("deck", 1), ("turn", 1), ("caller", A.MAX_SEATS),
-    ("called", 1), ("my_turn", 1), ("ncards", A.MAX_SEATS), ("cap", 2),
-]:
-    _G[_name] = _off
-    _off += _size
-GLOBAL_DIM = _off
+def global_layout(seats: int = A.MAX_SEATS) -> dict[str, tuple[int, int]]:
+    """name -> (offset, size) of each global feature block, for a table of at most ``seats``
+    (a smaller ``seats``: an older checkpoint's layout; every seat-sized block grows at its end)."""
+    out, off = {}, 0
+    for name, size in [
+        ("phase", N_PHASES), ("n", seats - 1), ("held", _CLS), ("held_pub", 1),
+        ("top", _CLS), ("counts", cards.N_CLASSES), ("deck", 1), ("turn", 1), ("caller", seats),
+        ("called", 1), ("my_turn", 1), ("ncards", seats), ("cap", 2),
+    ]:
+        out[name] = (off, size)
+        off += size
+    return out
+
+
+_G = {k: off for k, (off, _) in global_layout().items()}
+GLOBAL_DIM = sum(size for _, size in global_layout().values())
 
 # copies of each class in one deck with two jokers, to normalise discard counts
 _PER_DECK = np.array([2] + [4] * 12 + [2, 2], dtype=np.float32)

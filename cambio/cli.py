@@ -378,7 +378,9 @@ def cmd_predict(args):
         P.train(cfg, resume=args.resume)
     elif args.action == "eval":
         agents = args.agents.split(",") if args.agents else None
-        print(P.report(P.eval_checkpoint(args.target, args.games, args.seed, agents=agents)))
+        players = [int(x) for x in args.players.split(",")] if args.players else None
+        print(P.report(P.eval_checkpoint(args.target, args.games, args.seed, agents=agents,
+                                         players=players)))
     else:
         P.show(args.target, seed=args.seed, seat=args.seat)
 
@@ -463,13 +465,14 @@ def main(argv=None):
     hu.add_argument("--no-elo", action="store_true", help="skip rating the opponent")
     hu.add_argument("--seed", type=int, default=None)
     hu.set_defaults(fn=cmd_human)
-    tb = sub.add_parser("table", help="play 2-6 player games in the browser against careful "
+    tb = sub.add_parser("table", help="play 2-8 player games in the browser against careful "
                         "(or any agent), with hover-over card probabilities")
     tb.add_argument("--players", type=int, default=4)
     tb.add_argument("--opponent", default="careful")
     tb.add_argument("--probs", action="store_true", help="start with probabilities on")
-    tb.add_argument("--predictor", default="runs/predict-6p/latest.pt",
-                    help="card predictor checkpoint (missing: card counting)")
+    tb.add_argument("--predictor", default="auto",
+                    help="card predictor checkpoint (auto: runs/predict-2to8, else "
+                    "runs/predict-6p; missing: card counting)")
     tb.add_argument("--winprob", default="runs/winprob/latest.pt",
                     help="win model checkpoint (missing: no win chances)")
     tb.add_argument("--port", type=int, default=8765)
@@ -511,6 +514,7 @@ def main(argv=None):
     pd.add_argument("--games", type=int, default=400)
     pd.add_argument("--agents", help="eval: who plays the games, comma-separated (default: as "
                     "trained)")
+    pd.add_argument("--players", help="eval: table sizes, comma-separated (default: as trained)")
     pd.add_argument("--seed", type=int, default=12345)
     pd.add_argument("--seat", type=int, default=0)
     pd.set_defaults(fn=cmd_predict)

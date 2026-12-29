@@ -77,3 +77,6 @@ def test_tiny_training_run_and_the_table_shows_win_chances(tmp_path):
                 winprob=str(out / "latest.pt"), out=tmp_path, seed=0)
     st = s.state()
     assert st["winmodel"] and abs(sum(se["win"] for se in st["seats"]) - 1) < 1e-4
+    s.new(8)  # trained at 2-6: no chances at 8 rather than a guess
+    st = s.state()
+    assert not st["winmodel"] and all("win" not in se for se in st["seats"])
