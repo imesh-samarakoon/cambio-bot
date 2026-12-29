@@ -1,5 +1,5 @@
-"""Command line: ``cambio bench | play | eval | ladder | train | exploit | sample | review | plot |
-info``."""
+"""Command line: ``cambio bench | play | eval | ladder | train | predict | exploit | sample |
+review | plot | info``."""
 
 from __future__ import annotations
 
@@ -362,6 +362,19 @@ def cmd_review(args):
                color=False if args.no_color else None)
 
 
+def cmd_predict(args):
+    from cambio.train import predict as P
+
+    if args.action == "train":
+        cfg = P.load_config(args.config, name=args.name, iterations=args.iterations)
+        P.train(cfg, resume=args.resume)
+    elif args.action == "eval":
+        agents = args.agents.split(",") if args.agents else None
+        print(P.report(P.eval_checkpoint(args.target, args.games, args.seed, agents=agents)))
+    else:
+        P.show(args.target, seed=args.seed, seat=args.seat)
+
+
 def cmd_plot(args):
     from cambio.eval.curves import load_curves, plot
 
@@ -453,6 +466,21 @@ def main(argv=None):
     la.add_argument("--memory", default=None)
     la.add_argument("--out", help="JSON results (default: <run>/ladder.json for one run)")
     la.set_defaults(fn=cmd_ladder)
+
+    pd = sub.add_parser("predict", help="card prediction (3.23): train a net that only "
+                        "predicts hidden cards, score it against card counting, or show a game")
+    pd.add_argument("action", choices=["train", "eval", "show"])
+    pd.add_argument("target", nargs="?", help="eval/show: a checkpoint")
+    pd.add_argument("--config", default="configs/predict/base.yml")
+    pd.add_argument("--name")
+    pd.add_argument("--iterations", type=int)
+    pd.add_argument("--resume")
+    pd.add_argument("--games", type=int, default=400)
+    pd.add_argument("--agents", help="eval: who plays the games, comma-separated (default: as "
+                    "trained)")
+    pd.add_argument("--seed", type=int, default=12345)
+    pd.add_argument("--seat", type=int, default=0)
+    pd.set_defaults(fn=cmd_predict)
 
     t = sub.add_parser("train", help="PPO self-play")
     t.add_argument("--config", default="configs/train/base.yml")

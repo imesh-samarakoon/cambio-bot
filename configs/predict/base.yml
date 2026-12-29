@@ -1,0 +1,18 @@
+# Card prediction (ROADMAP 3.23): a network that only predicts hidden cards, at 6 players.
+# Supervised on every hidden card of every kept view; fresh games every iteration.
+name: predict-6p
+rules: standard
+players: 6
+agents: [careful]        # who plays the games (each seat drawn from this list per game)
+memory: null             # perfect recall
+net: {d_model: 128, layers: 4, heads: 4, history: 6}
+iterations: 2000
+games_per_iter: 256      # ~28k views, ~430k graded cards per iteration
+keep: 0.25               # chance each player's view is kept at each decision
+workers: 6
+lr: 0.0003
+min_lr_frac: 0.1
+warmup: 20
+minibatch: 1024
+eval_every: 25
+eval_games: 400

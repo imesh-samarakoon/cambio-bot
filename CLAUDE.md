@@ -33,6 +33,7 @@ make sweep     # ROADMAP 3.7 in the background (scripts/sweep.sh; resumable); sw
 .venv/bin/cambio --rules slam-open slams runs/x/latest.pt    # slam windows: known, blind, missed
 .venv/bin/cambio --rule snap_owner_first=true eval ...           # any rule override, any command
 .venv/bin/cambio human [--opponent careful] [--probs]          # play it yourself; record + Elo in runs/human/
+.venv/bin/cambio predict train [--config configs/predict/base.yml]  # card predictor (3.23); eval|show CKPT
 ```
 
 Single test: `.venv/bin/python -m pytest tests/test_engine.py::test_name -q`.
@@ -89,6 +90,10 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
   eval, checkpoints and `metrics.jsonl` in `runs/<name>/`; the workers play the next batch
   while the learner updates, one update of lag), `profile.py` (`cambio profile`: rollouts, update
   and evaluation timed by section, by wrapping the real functions, not copies).
+- `train/predict.py`: `cambio predict` (3.23, a side project): a `CambioNet` trained only on its
+  belief card head, supervised, at 6 players on games by fixed agents (careful), every player's
+  view sampled at every decision; scored in nats per hidden card against the deck prior and
+  exact card counting (`human.unseen`), by whose card and whether anyone looked at it.
 - `stamp.py`: run metadata: `stamp(rules, config)` (git commit, `-dirty` if uncommitted, rules
   hash, observation layout, versions) in `runs/<name>/run.json` per start/resume and in every
   checkpoint; loading warns on other rules, refuses another observation layout.
