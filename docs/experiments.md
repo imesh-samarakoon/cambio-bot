@@ -5,6 +5,21 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-28 · card prediction at 6 players (ROADMAP 3.23, a side project)
+
+- **The question (the user's):** how well can one player's information predict every card it
+  has not seen, as a probability over the 15 classes (red and black kings apart)?
+- **Setup:** `configs/predict/base.yml`: `CambioNet` 128 x 4 with history 6, its belief card
+  head the only output trained (cross-entropy on every hidden card; policy and value heads
+  unused). Games: 6 players, standard rules (the 2026-12-27 version), perfect memory, careful
+  at every seat; each player's view kept with chance 0.25 at every decision (~110 views, ~1,700
+  graded cards a game). 256 fresh games per iteration (~430k cards), 2,000 iterations, AdamW
+  3e-4 with warmup and cosine decay to 10%; ~3 s an iteration on the M1 Pro (learner-bound).
+- **Yardsticks** (a fixed held-out set of 400 games): the deck prior, 2.69 nats/card; exact
+  counting (what that player has not seen), ~2.46. Scores are split by whose card it is and
+  whether anyone has looked at it since it arrived.
+- **Result:** to come.
+
 ## 2026-12-27 · standard rules: anyone may slam anyone's card (the user's call)
 
 - **The change:** `standard` now sets `snap_others: true`: you may slam an opponent's card that
