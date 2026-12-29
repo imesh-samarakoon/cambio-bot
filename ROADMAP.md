@@ -360,6 +360,14 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
     card vs counting 2.458 (0.24 bits; prior 2.696), 17.0% vs 14.6% accuracy; all of the gain on
     cards someone has looked at; it reads black-king swaps and passes (docs/experiments.md).
 
+24. [x] **A table in the browser** (the user's call, 2026-12-28): `cambio table`, 2 to 6 players
+    against careful (or any agent), each in a corner with a 2-column hand, the turns played out
+    one decision at a time. With probabilities on, hovering a card you have not seen shows the
+    card predictor's distribution (3.23; counting without one), hovering the deck the next
+    card's: the unseen cards less what the predictor expects face down on the table. Known
+    cards show their value. The 6-player predictor at smaller tables: still better than
+    counting (2 players: 2.54 vs 2.61 nats), less well calibrated (0.04 vs 0.006). (PR #66)
+
 ## Phase 4: variations of optimal play
 
 1. **Memory-cap sweep.** Train at caps ∞, 8, 6, 5, 4, 3, 2 (`configs/train/memory5.yml` is the template); plot strength against cap; mixed tables (capped vs uncapped).

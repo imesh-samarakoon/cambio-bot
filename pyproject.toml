@@ -21,6 +21,7 @@ include = ["cambio*"]
 
 [tool.setuptools.package-data]
 "cambio.game" = ["presets/*.yml"]
+"cambio" = ["web/*.html"]
 
 [tool.ruff]
 line-length = 100

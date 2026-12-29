@@ -129,6 +129,14 @@ def cmd_human(args):
             rated=not args.no_elo, probs=args.probs)
 
 
+def cmd_table(args):
+    from cambio.table import Session, serve
+
+    session = Session(_rules(args), args.opponent, args.players, args.probs,
+                      predictor=args.predictor, winprob=args.winprob, seed=args.seed)
+    serve(session, args.port, open_browser=not args.no_browser)
+
+
 def cmd_kings(args):
     import json
 
@@ -444,6 +452,20 @@ def main(argv=None):
     hu.add_argument("--no-elo", action="store_true", help="skip rating the opponent")
     hu.add_argument("--seed", type=int, default=None)
     hu.set_defaults(fn=cmd_human)
+    tb = sub.add_parser("table", help="play 2-6 player games in the browser against careful "
+                        "(or any agent), with hover-over card probabilities")
+    tb.add_argument("--players", type=int, default=4)
+    tb.add_argument("--opponent", default="careful")
+    tb.add_argument("--probs", action="store_true", help="start with probabilities on")
+    tb.add_argument("--predictor", default="runs/predict-6p/latest.pt",
+                    help="card predictor checkpoint (missing: card counting)")
+    tb.add_argument("--winprob", default="runs/winprob/latest.pt",
+                    help="win model checkpoint (missing: no win chances)")
+    tb.add_argument("--port", type=int, default=8765)
+    tb.add_argument("--seed", type=int)
+    tb.add_argument("--no-browser", action="store_true")
+    tb.set_defaults(fn=cmd_table)
+
     ki = sub.add_parser("kings", help="king-decision diagnostic: swap rate, probes, value head")
     ki.add_argument("checkpoint")
     ki.add_argument("--opponent", default="careful")

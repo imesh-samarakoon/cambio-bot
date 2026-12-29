@@ -101,12 +101,20 @@ class Table:
     def __init__(self, g: Game, me: int, opp_name: str, say: Callable[[str], None]):
         self.g, self.me, self.opp, self.say = g, me, opp_name, say
         self.probs = False
+        # heads-up the opponent is its name; at a bigger table each is numbered by how many
+        # seats after you it plays (careful 1 plays next)
+        self.names = [opp_name if g.n == 2 else f"{opp_name} {g.rel(p, me)}" for p in range(g.n)]
 
     def who(self, p: int) -> str:
-        return "you" if p == self.me else self.opp
+        return "you" if p == self.me else self.names[p]
 
-    def pos(self, owner: int, slot: int) -> str:
-        return f"{'your' if owner == self.me else self.opp + chr(39) + 's'} {slot + 1}"
+    def pos(self, owner: int, slot: int, actor: int | None = None) -> str:
+        """``actor``: who is doing it, so a computer player's own card reads "its 2"."""
+        if owner == self.me:
+            return f"your {slot + 1}"
+        if owner == actor:
+            return f"its {slot + 1}"
+        return f"{self.names[owner]}'s {slot + 1}"
 
     def _card_at(self, owner: int, slot: int) -> str:
         c = self.g.mem[self.me].get((owner, slot))
@@ -118,12 +126,12 @@ class Table:
 
     def show(self) -> None:
         g, me = self.g, self.me
-        opp = 1 - me
         top = cards.name(g.discard[-1]) if g.discard else "--"
         caller = f"   {self.who(g.caller)} called Cambio" if g.caller >= 0 else ""
         self.say(f"\n  round {g.turns // g.n + 1} · deck {len(g.deck)} · discard top {top}"
                  f"{caller}   [p: probabilities {'on' if self.probs else 'off'}]")
-        for owner, label in ((opp, self.opp), (me, "you")):
+        others = [(p, self.names[p]) for p in range(g.n) if p != me]
+        for owner, label in [*others, (me, "you")]:
             line = f"  {label:>9}: {self.hand(owner)}"
             if self.probs:
                 known, unknown, ev = expected_total(g, me, owner)
@@ -156,7 +164,8 @@ class Table:
             if a == A.DISCARD:
                 return f"{w} discard{s_} {cards.name(g.discard[-1])}"
             _, slot = A.decode_slot(a)
-            return (f"{w} keep{s_} the drawn card as {self.pos(actor, slot)}; "
+            where = self.pos(actor, slot, actor)
+            return (f"{w} keep{s_} the drawn card as {where}; "
                     f"{cards.name(g.discard[-1])} goes to the discard")
         if a == A.PASS:
             if ph in (Phase.PEEK_OWN, Phase.PEEK_OTHER, Phase.SWAP_OWN, Phase.KING_OWN):
@@ -168,14 +177,15 @@ class Table:
             return None  # a pass in a slam window says nothing
         if ph == Phase.KING_DECIDE:
             (ao, as_), (bo, bs) = before["sel"], before["sel2"]
-            return f"{w} swap{s_} {self.pos(ao, as_)} with {self.pos(bo, bs)}"
+            return f"{w} swap{s_} {self.pos(ao, as_, actor)} with {self.pos(bo, bs, actor)}"
         if ph == Phase.SNAP_GIVE:
             _, slot = A.decode_slot(a)
             to = before["give_to"]
             dest = f" (now {self.pos(*to)})" if to else ""
-            return f"{w} give{s_} {self.pos(actor, slot)} to {self.who(1 - actor)}{dest}"
+            whom = self.who(to[0]) if to else "the slammed player"
+            return f"{w} give{s_} {self.pos(actor, slot, actor)} to {whom}{dest}"
         o, slot = g._abs(a, actor)
-        where = self.pos(o, slot)
+        where = self.pos(o, slot, actor)
         if ph in (Phase.PEEK_OWN, Phase.PEEK_OTHER, Phase.KING_OWN, Phase.KING_OTHER):
             seen = f": {cards.name(g.mem[self.me][(o, slot)])}" if actor == self.me else ""
             return f"{w} look{s_} at {where}{seen}"
@@ -315,7 +325,9 @@ def load_games(path: Path, opponent: str, rh: str) -> list[dict]:
     if not path.exists():
         return []
     rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-    return [r for r in rows if r["opponent"] == opponent and r["rules_hash"] == rh]
+    # heads-up games only: the record and the Elo are 1v1 (the table records bigger games too)
+    return [r for r in rows if r["opponent"] == opponent and r["rules_hash"] == rh
+            and r.get("players", 2) == 2]
 
 
 def reference(rules: Rules, opponent: str, out: Path = OUT, say=print,
