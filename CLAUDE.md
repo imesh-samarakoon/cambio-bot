@@ -34,6 +34,7 @@ make sweep     # ROADMAP 3.7 in the background (scripts/sweep.sh; resumable); sw
 .venv/bin/cambio --rule snap_owner_first=true eval ...           # any rule override, any command
 .venv/bin/cambio human [--opponent careful] [--probs]          # play it yourself; record + Elo in runs/human/
 .venv/bin/cambio predict train [--config configs/predict/base.yml]  # card predictor (3.23); eval|show CKPT
+.venv/bin/cambio table [--players 4] [--probs]                   # play 2-6 players in the browser
 ```
 
 Single test: `.venv/bin/python -m pytest tests/test_engine.py::test_name -q`.
@@ -71,6 +72,11 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
   window (`Game(ask_always=...)`), card-counting probabilities, each game saved to
   `runs/human/games.jsonl`, an Elo from `ladder.fit` against the gauntlet calibrated at two
   players under the rules in play (cached per rules hash).
+- `table.py`: `cambio table`: 2-6 player games in the browser (`web/table.html`, served from
+  this process on 127.0.0.1): corners, 2-column hands, the turns go round one decision at a
+  time; hover a hidden card or the deck for probabilities (`predict.read_table`: the card
+  predictor, or counting without one). Reuses `human.Table` for the move text; games recorded
+  with `players` (only heads-up ones count toward the human Elo).
 - `nn/model.py`: `CambioNet`, transformer over position tokens, pointer policy head, per-seat
   win-share value head; belief heads (`belief`: each card's class, each seat's total, auxiliary
   losses in `ppo.belief_loss`). `belief` and `history` default off in `NetConfig` (old checkpoints

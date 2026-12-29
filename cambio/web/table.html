@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cambio table</title>
+<style>
+  :root {
+    --felt: #1f5a3c; --felt-dark: #17452e; --ink: #f3f1ea; --muted: #b9c9bd;
+    --gold: #f2c14e; --click: #7fd1ff; --red: #c8323c; --black: #1d1d1f;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+         background: var(--felt-dark); color: var(--ink); }
+  header { display: flex; gap: 18px; align-items: center; padding: 10px 18px;
+           background: #10301f; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0 12px 0 0; letter-spacing: .5px; }
+  header label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+  header select, header button, .btn { font: inherit; border-radius: 6px; border: 1px solid #3c6b51;
+           background: #24543a; color: var(--ink); padding: 5px 10px; cursor: pointer; }
+  header button:hover, .btn:hover { background: #2e6a49; }
+  #src { color: var(--muted); font-size: 12px; }
+
+  main { display: grid; grid-template-columns: 1fr 300px; gap: 0; height: calc(100vh - 50px); }
+  #table { display: grid; padding: 18px; gap: 10px;
+           grid-template-areas: "tl t tr" "c c c" "bl b br";
+           grid-template-columns: 1fr 1fr 1fr; grid-template-rows: auto 1fr auto;
+           background: radial-gradient(ellipse at center, var(--felt) 0%, var(--felt-dark) 85%); }
+  .seat { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px;
+          border-radius: 12px; border: 2px solid transparent; justify-self: center; min-width: 150px; }
+  .seat.acting { border-color: var(--gold); background: rgba(242,193,78,.08); }
+  .seat.me .name { color: var(--gold); }
+  .seat .name { font-weight: 600; display: flex; gap: 8px; align-items: center; }
+  .badge { font-size: 11px; padding: 1px 6px; border-radius: 8px; background: #0e2a1b; color: var(--muted); }
+  .badge.win { background: #2a3f6b; color: #dbe6ff; }
+  .badge.call { background: var(--red); color: white; }
+  .hand { display: grid; grid-template-columns: repeat(2, 58px); gap: 6px; }
+
+  .card { width: 58px; height: 82px; border-radius: 7px; position: relative; user-select: none;
+          box-shadow: 0 2px 4px rgba(0,0,0,.35); transition: transform .08s; }
+  .card.empty { box-shadow: none; border: 1px dashed rgba(255,255,255,.12); }
+  .card.back { background: repeating-linear-gradient(45deg, #2b4f8a 0 6px, #24447a 6px 12px);
+               border: 3px solid #e9eef7; }
+  .card.face { background: #fbfaf6; color: var(--black); border: 1px solid #ccc; }
+  .card.face.red { color: var(--red); }
+  .card .corner { position: absolute; top: 3px; left: 5px; font-size: 13px; font-weight: 700; line-height: 1; }
+  .card .corner small { display: block; font-size: 12px; }
+  .card .value { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+                 font-size: 26px; font-weight: 700; }
+  .card .value::after { content: "pts"; font-size: 9px; font-weight: 400; margin: 12px 0 0 2px; opacity: .6; }
+  .card.click { outline: 3px solid var(--click); cursor: pointer; }
+  .card.click:hover { transform: translateY(-3px); }
+  .card.sel { outline: 3px solid var(--gold); }
+  .card.has-probs:not(.face) { cursor: help; }
+  .card .q { position: absolute; bottom: 3px; right: 5px; font-size: 10px; color: #e9eef7; opacity: .8; }
+
+  #center { grid-area: c; display: flex; align-items: center; justify-content: center; gap: 28px; }
+  .pile { display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
+  #prompt-box { min-width: 260px; max-width: 360px; background: rgba(0,0,0,.22); border-radius: 10px; padding: 10px 12px; }
+  #prompt { font-weight: 600; margin-bottom: 6px; }
+  #verb { color: var(--click); font-size: 12px; margin-bottom: 6px; }
+  #buttons { display: flex; flex-direction: column; gap: 5px; }
+  #result { font-size: 16px; font-weight: 700; color: var(--gold); }
+
+  aside { background: #10301f; padding: 14px; overflow-y: auto; }
+  aside h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 0 0 8px; }
+  #log div { padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,.05); font-size: 13px; }
+  #log .you { color: var(--gold); }
+  #log .sys { color: var(--muted); font-style: italic; }
+
+  #tip { position: fixed; pointer-events: none; background: #fbfaf6; color: #222; border-radius: 8px;
+         padding: 8px 10px; box-shadow: 0 4px 14px rgba(0,0,0,.4); font-size: 12px; display: none; z-index: 10; width: 220px; }
+  #tip h3 { margin: 0 0 6px; font-size: 12px; }
+  #tip .row { display: grid; grid-template-columns: 34px 1fr 38px; gap: 6px; align-items: center; margin: 1px 0; }
+  #tip .bar { height: 9px; background: #2b4f8a; border-radius: 2px; }
+  #tip .lbl.red { color: var(--red); font-weight: 600; }
+  #tip .foot { margin-top: 6px; color: #666; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Cambio</h1>
+  <label>players <select id="players"></select></label>
+  <button id="new">new game</button>
+  <label><input type="checkbox" id="probs"> probabilities (hover a card or the deck)</label>
+  <label>speed <input type="range" id="speed" min="0" max="1500" step="50" value="700"></label>
+  <span id="src"></span>
+</header>
+<main>
+  <div id="table"><div id="center"></div></div>
+  <aside><h2>What happened</h2><div id="log"></div></aside>
+</main>
+<div id="tip"></div>
+
+<script>
+let S = null, timer = null, busy = false;
+const $ = (id) => document.getElementById(id);
+
+for (let n = 2; n <= 6; n++) $("players").add(new Option(n, n));
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} :
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok) { console.warn(j.error); return; }
+  S = j; render(); schedule();
+}
+
+function schedule() {
+  clearTimeout(timer);
+  if (!S || S.over || S.my_move) return;
+  timer = setTimeout(() => api("/api/advance", {}), +$("speed").value);
+}
+
+function act(a) { if (!busy) api("/api/act", { action: a }); }
+
+function cardEl(slot) {
+  const d = document.createElement("div");
+  d.className = "card";
+  if (!slot.occupied) { d.classList.add("empty"); return d; }
+  if (slot.card) {
+    const c = slot.card;
+    d.classList.add("face");
+    if (c.red) d.classList.add("red");
+    d.innerHTML = `<div class="corner">${c.rank}<small>${c.suit}</small></div><div class="value">${c.value}</div>`;
+  } else {
+    d.classList.add("back");
+    if (slot.probs) d.innerHTML = `<span class="q">≈${slot.probs.mean.toFixed(1)}</span>`;
+  }
+  if (slot.probs) {
+    d.classList.add("has-probs");
+    d.addEventListener("mousemove", (e) => tip(e, "What this card may be", slot.probs));
+    d.addEventListener("mouseleave", hideTip);
+  }
+  if (slot.selected) d.classList.add("sel");
+  if (slot.option) {
+    d.classList.add("click");
+    d.title = slot.option.label;
+    d.addEventListener("click", () => act(slot.option.action));
+  }
+  return d;
+}
+
+function pileCard(card, back) {
+  const d = document.createElement("div");
+  d.className = "card " + (back ? "back" : card ? "face" + (card.red ? " red" : "") : "empty");
+  if (card && !back) d.innerHTML = `<div class="corner">${card.rank}<small>${card.suit}</small></div><div class="value">${card.value}</div>`;
+  return d;
+}
+
+function render() {
+  hideTip();   // the hovered element is about to be replaced
+  const t = $("table");
+  t.querySelectorAll(".seat").forEach((e) => e.remove());
+  $("players").value = S.players;
+  $("probs").checked = S.probs;
+  $("src").textContent = S.probs ? `cards: ${S.predictor === "net" ? "card predictor" : "card counting"}` +
+    (S.winmodel ? " · win chances: win model" : "") : "";
+
+  for (const s of S.seats) {
+    const el = document.createElement("div");
+    el.className = "seat" + (s.acting ? " acting" : "") + (s.me ? " me" : "");
+    el.style.gridArea = s.area;
+    const name = document.createElement("div");
+    name.className = "name";
+    name.innerHTML = `<span>${s.name}</span>` +
+      (s.current ? `<span class="badge">turn</span>` : "") +
+      (s.caller ? `<span class="badge call">Cambio</span>` : "") +
+      (s.win !== undefined ? `<span class="badge win">win ${(100 * s.win).toFixed(0)}%</span>` : "") +
+      (s.score !== undefined ? `<span class="badge">${s.score} pts${s.share > 0 ? " · wins" : ""}</span>` : "");
+    const hand = document.createElement("div");
+    hand.className = "hand";
+    s.slots.forEach((slot) => hand.appendChild(cardEl(slot)));
+    if (s.area.startsWith("b")) { el.append(hand, name); } else { el.append(name, hand); }
+    t.appendChild(el);
+  }
+
+  const c = $("center");
+  c.innerHTML = "";
+  const deck = document.createElement("div");
+  deck.className = "pile";
+  const dc = pileCard(null, S.deck.size > 0);
+  if (S.deck.option) { dc.classList.add("click"); dc.title = S.deck.option.label;
+                       dc.addEventListener("click", () => act(S.deck.option.action)); }
+  if (S.deck.probs) {
+    dc.classList.add("has-probs");
+    dc.addEventListener("mousemove", (e) => tip(e, "The next card off the deck", S.deck.probs));
+    dc.addEventListener("mouseleave", hideTip);
+  }
+  deck.append(dc, `deck · ${S.deck.size}`);
+  const disc = document.createElement("div");
+  disc.className = "pile";
+  disc.append(pileCard(S.discard.top, false), `discard · ${S.discard.size}`);
+  c.append(deck, disc);
+  if (S.held) {
+    const h = document.createElement("div");
+    h.className = "pile";
+    h.append(pileCard(S.held.card, !S.held.card), `${S.held.by === "you" ? "you hold" : S.held.by + " holds"}`);
+    c.append(h);
+  }
+  const box = document.createElement("div");
+  box.id = "prompt-box";
+  if (S.over) {
+    box.innerHTML = `<div id="result">${S.result}</div><div style="margin-top:8px"></div>`;
+    const b = document.createElement("button");
+    b.className = "btn"; b.textContent = "next game";
+    b.onclick = () => api("/api/new", { players: +$("players").value });
+    box.lastChild.appendChild(b);
+  } else if (S.my_move) {
+    box.innerHTML = `<div id="prompt">${S.prompt}</div>` + (S.verb ? `<div id="verb">click a highlighted card to ${S.verb}</div>` : "") + `<div id="buttons"></div>`;
+    for (const o of S.buttons) {
+      const b = document.createElement("button");
+      b.className = "btn"; b.textContent = o.label;
+      b.onclick = () => act(o.action);
+      box.querySelector("#buttons").appendChild(b);
+    }
+    if (S.deck.option) box.querySelector("#buttons").insertAdjacentHTML("afterbegin", `<div style="color:var(--click);font-size:12px">click the deck to draw</div>`);
+    if (S.buttons.some((o) => o.action === 4)) box.insertAdjacentHTML("beforeend", `<div style="color:var(--muted);font-size:11px;margin-top:6px">n or Esc to pass</div>`);
+  } else {
+    const who = S.seats.find((s) => s.acting);
+    box.innerHTML = `<div style="color:var(--muted)">round ${S.round} · ${who ? who.name : ""} to play…</div>`;
+  }
+  c.append(box);
+
+  const log = $("log");
+  log.innerHTML = "";
+  for (const l of S.log.slice().reverse()) {
+    const d = document.createElement("div");
+    d.className = l.who === -1 ? "sys" : l.who === S.me ? "you" : "";
+    d.textContent = l.text;
+    log.appendChild(d);
+  }
+}
+
+function tip(e, title, dist) {
+  const t = $("tip");
+  const rows = dist.p.map((p, k) => [k, p]).filter((r) => r[1] >= 0.005).sort((a, b) => b[1] - a[1]);
+  const top = rows.length ? rows[0][1] : 1;
+  t.innerHTML = `<h3>${title}</h3>` + rows.map(([k, p]) => {
+    const name = S.class_names[k], red = name === "K♥";
+    return `<div class="row"><span class="lbl${red ? " red" : ""}">${name}</span>` +
+      `<div class="bar" style="width:${(100 * p / top).toFixed(0)}%"></div><span>${(100 * p).toFixed(1)}%</span></div>`;
+  }).join("") + `<div class="foot">expected value ${dist.mean.toFixed(2)} points</div>`;
+  t.style.display = "block";
+  const x = Math.min(e.clientX + 16, window.innerWidth - 240), y = Math.min(e.clientY + 12, window.innerHeight - t.offsetHeight - 10);
+  t.style.left = x + "px"; t.style.top = y + "px";
+}
+function hideTip() { $("tip").style.display = "none"; }
+
+// n or Escape: pass (don't slam, skip a power, keep both)
+document.addEventListener("keydown", (e) => {
+  if (!S || !S.my_move || !["n", "N", "Escape"].includes(e.key)) return;
+  const pass = S.buttons.find((o) => o.action === 4);
+  if (pass) act(pass.action);
+});
+$("new").onclick = () => api("/api/new", { players: +$("players").value });
+$("probs").onchange = (e) => api("/api/probs", { on: e.target.checked });
+api("/api/state");
+</script>
+</body>
+</html>

@@ -425,3 +425,48 @@ def show(path, seed: int = 0, seat: int = 0, say=print) -> None:
                 say(f"  seat +{rs} slot {sl}: truth {names[int(t[i])]:>4}   net {guess}   "
                     f"P(truth) net {p[i, t[i]]:4.0%} count {cnt[t[i]]:4.0%}")
         g.step(seats[g.actor].act_batch([g.view(g.actor)], [(0, g.actor)])[0])
+
+
+# ------------------------------------------------------------------ reading a live table
+
+
+def next_card(left: np.ndarray, hidden_probs: list[np.ndarray], deck_size: int) -> np.ndarray:
+    """What the next card off the deck may be, given the unseen cards by class (``left``,
+    counts) and a prediction for every face-down card on the table: what is unseen and not
+    expected on the table is expected in the deck. With no predictions this is counting."""
+    rest = left.astype(float) - (np.sum(hidden_probs, axis=0) if hidden_probs else 0)
+    rest = np.clip(rest, 0, None)
+    if deck_size <= 0 or rest.sum() <= 0:
+        return left / max(left.sum(), 1)
+    return rest / rest.sum()
+
+
+def read_table(model: CambioNet | None, g: Game, p: int, history=6) -> tuple[dict, np.ndarray]:
+    """From seat p's knowledge only: {(owner, slot): class distribution} for every card on the
+    table p does not know, and the next draw's distribution. ``model`` None: card counting."""
+    from cambio.human import next_draw, unseen
+
+    v = g.view(p, history=bool(model))
+    left = np.zeros(cards.N_CLASSES)
+    for k, c in unseen(g, p).items():
+        left[k] = c
+    count = left / max(left.sum(), 1)
+    out: dict = {}
+    probs = None
+    if model is not None:
+        slots, glob, _, n = encode_batch([v], g.rules.values, history=history)
+        b = {"slots": torch.from_numpy(slots), "glob": torch.from_numpy(glob),
+             "n": torch.from_numpy(n)}
+        with torch.no_grad():
+            probs = torch.softmax(card_logits(model, b)[0], -1).numpy()
+    for rs in range(g.n):
+        for s, occ in enumerate(v.occupied[rs]):
+            if occ and (rs, s) not in v.memory:
+                out[((p + rs) % g.n, s)] = probs[rs * A.MAX_SLOTS + s] if probs is not None \
+                    else count
+    if not g.deck:   # out: the reshuffled discard, known exactly
+        nd = np.zeros(cards.N_CLASSES)
+        for k, c in next_draw(g, p).items():
+            nd[k] = c
+        return out, nd / max(nd.sum(), 1)
+    return out, next_card(left, list(out.values()) if probs is not None else [], len(g.deck))
