@@ -35,6 +35,7 @@ make sweep     # ROADMAP 3.7 in the background (scripts/sweep.sh; resumable); sw
 .venv/bin/cambio human [--opponent careful] [--probs]          # play it yourself; record + Elo in runs/human/
 .venv/bin/cambio predict train [--config configs/predict/base.yml]  # card predictor (3.23); eval|show CKPT
 .venv/bin/cambio table [--players 4] [--probs]                   # play 2-6 players in the browser
+.venv/bin/cambio winprob train [--config configs/winprob/base.yml]  # win model (3.25); eval CKPT
 ```
 
 Single test: `.venv/bin/python -m pytest tests/test_engine.py::test_name -q`.
@@ -100,6 +101,11 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
   belief card head, supervised, at 6 players on games by fixed agents (careful), every player's
   view sampled at every decision; scored in nats per hidden card against the deck prior and
   exact card counting (`human.unseen`), by whose card and whether anyone looked at it.
+- `train/winprob.py`: `cambio winprob` (3.25): a `CambioNet` whose value head is trained,
+  supervised on outcomes, to give each player's chance of winning from one player's View plus
+  the card predictor's distributions (`card_probs` on the slot tokens; `predictor: null` without
+  them); 2-6 players, careful. Shares `predict.fit` (the loop) and `predict.generate` (the
+  data). `cambio table` shows its chances when `runs/winprob/latest.pt` exists.
 - `stamp.py`: run metadata: `stamp(rules, config)` (git commit, `-dirty` if uncommitted, rules
   hash, observation layout, versions) in `runs/<name>/run.json` per start/resume and in every
   checkpoint; loading warns on other rules, refuses another observation layout.

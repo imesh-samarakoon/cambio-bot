@@ -1,5 +1,5 @@
-"""Command line: ``cambio bench | play | eval | ladder | train | predict | exploit | sample |
-review | plot | info``."""
+"""Command line: ``cambio bench | play | eval | ladder | train | predict | winprob | exploit |
+sample | review | plot | info``."""
 
 from __future__ import annotations
 
@@ -383,6 +383,17 @@ def cmd_predict(args):
         P.show(args.target, seed=args.seed, seat=args.seat)
 
 
+def cmd_winprob(args):
+    from cambio.train import winprob as W
+
+    if args.action == "train":
+        cfg = W.load_config(args.config, name=args.name, iterations=args.iterations)
+        W.train(cfg, resume=args.resume)
+    else:
+        players = [int(x) for x in args.players.split(",")] if args.players else None
+        print(W.report(W.eval_checkpoint(args.target, args.games, args.seed, players=players)))
+
+
 def cmd_plot(args):
     from cambio.eval.curves import load_curves, plot
 
@@ -503,6 +514,19 @@ def main(argv=None):
     pd.add_argument("--seed", type=int, default=12345)
     pd.add_argument("--seat", type=int, default=0)
     pd.set_defaults(fn=cmd_predict)
+
+    wp = sub.add_parser("winprob", help="win model (3.25): train a net that predicts each "
+                        "player's chance of winning from what one player knows, or score one")
+    wp.add_argument("action", choices=["train", "eval"])
+    wp.add_argument("target", nargs="?", help="eval: a checkpoint")
+    wp.add_argument("--config", default="configs/winprob/base.yml")
+    wp.add_argument("--name")
+    wp.add_argument("--iterations", type=int)
+    wp.add_argument("--resume")
+    wp.add_argument("--games", type=int, default=400)
+    wp.add_argument("--players", help="eval: table sizes, comma-separated (default: as trained)")
+    wp.add_argument("--seed", type=int, default=12345)
+    wp.set_defaults(fn=cmd_winprob)
 
     t = sub.add_parser("train", help="PPO self-play")
     t.add_argument("--config", default="configs/train/base.yml")

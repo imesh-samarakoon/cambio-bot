@@ -48,6 +48,9 @@ class NetConfig:
     # a privileged critic (3.20): slot tokens also read the true card at each position (one-hot
     # class, from encode.truth); training only, its value head the baseline, never played
     privileged: bool = False
+    # the win model (3.25): slot tokens also read a card predictor's class distribution at each
+    # position it does not know (zeros elsewhere), passed as card_probs=
+    card_probs: bool = False
 
 
 class CambioNet(nn.Module):
@@ -56,7 +59,8 @@ class CambioNet(nn.Module):
         self.cfg = cfg = cfg or NetConfig()
         d = cfg.d_model
         self.slot_in = nn.Linear(
-            SLOT_DIM + hist_dim(cfg.history) + (cards.N_CLASSES if cfg.privileged else 0), d)
+            SLOT_DIM + hist_dim(cfg.history)
+            + cards.N_CLASSES * (int(cfg.privileged) + int(cfg.card_probs)), d)
         self.glob_in = nn.Linear(GLOBAL_DIM, d)
         self.seat_emb = nn.Parameter(torch.randn(A.MAX_SEATS, 1, d) * 0.02)
         self.slot_emb = nn.Parameter(torch.randn(1, A.MAX_SLOTS, d) * 0.02)
@@ -110,7 +114,7 @@ class CambioNet(nn.Module):
         return torch.cat(out)[torch.argsort(rows)]
 
     def forward(self, slots, glob, mask, n_players, return_hidden: bool = False,
-                return_belief: bool = False, true_cards=None):
+                return_belief: bool = False, true_cards=None, card_probs=None):
         """-> (masked policy logits [B, N_ACTIONS], value logits [B, MAX_SEATS] masked).
         ``return_hidden`` adds the trunk's output [B, 1 + N_TOKENS, d] (zeros where skipped);
         ``return_belief`` (a belief net) adds (card class logits [B, N_TOKENS, N_CLASSES],
@@ -124,6 +128,10 @@ class CambioNet(nn.Module):
                 raise ValueError("a privileged net reads the true cards: pass true_cards=")
             onehot = nn.functional.one_hot(true_cards.clamp(min=0), cards.N_CLASSES)
             inp = torch.cat([slots, onehot.to(slots.dtype) * (true_cards >= 0).unsqueeze(-1)], -1)
+        if self.cfg.card_probs:
+            if card_probs is None:
+                raise ValueError("this net reads a card predictor's output: pass card_probs=")
+            inp = torch.cat([inp, card_probs.to(slots.dtype)], -1)
         tokens = self.slot_in(inp) + pos
         skip = self.skipped(slots, n_players)                                # [B, N_TOKENS]
         king = slots[..., [S_SEL, S_LOOK]] if self.cfg.king_pointer else None  # [B, N, 2]
@@ -194,7 +202,7 @@ def load(path, map_location="cpu") -> tuple[CambioNet, dict]:
     # saved before skip_empty existed: every slot of a present seat attended; before king_pointer,
     # the belief heads or the move history: without them
     old = {"skip_empty": False, "king_pointer": False, "belief": False, "history": False,
-           "privileged": False}
+           "privileged": False, "card_probs": False}
     model = CambioNet(NetConfig(**{**old, **ckpt["config"]}))
     try:
         model.load_state_dict(ckpt["state"])
