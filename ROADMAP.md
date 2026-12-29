@@ -368,6 +368,14 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
     cards show their value. The 6-player predictor at smaller tables: still better than
     counting (2 players: 2.54 vs 2.61 nats), less well calibrated (0.04 vs 0.006). (PR #66)
 
+25. [ ] **Who is winning?** (the user's call, 2026-12-28): a win model that only predicts each
+    player's chance of winning from what one player knows (its own and others' known cards,
+    the discard counts, the move history) plus the card predictor's read of every card it does
+    not know. Supervised on game outcomes, careful at 2 to 6 players (the table plays all of
+    them), scored against chance (1/n) by table size and round; the same net without the card
+    predictor's input says what that input adds (`configs/winprob/no-cards.yml`, my call).
+    `cambio winprob train|eval`; `cambio table` shows each player's chance as a badge.
+
 ## Phase 4: variations of optimal play
 
 1. **Memory-cap sweep.** Train at caps ∞, 8, 6, 5, 4, 3, 2 (`configs/train/memory5.yml` is the template); plot strength against cap; mixed tables (capped vs uncapped).

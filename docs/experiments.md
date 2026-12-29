@@ -5,6 +5,22 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-28 · the win model (ROADMAP 3.25)
+
+- **The question (the user's):** from what one player knows, plus the card predictor's read
+  of the cards it does not know, how well can each player's chance of winning be predicted?
+- **Setup:** `configs/winprob/base.yml`: `CambioNet` 128 x 4, history 6, `card_probs` (the
+  frozen `runs/predict-6p` predictor's distribution on every unknown card, as 15 more inputs
+  per slot token); only the value head is used: who wins, by seat, from the viewer. Trained
+  with cross-entropy on the outcome (win shares) of fresh games by careful at 2-6 players
+  (each game's size at random), each view kept with chance 0.25; 2,000 iterations of 256
+  games, AdamW 3e-4, warmup, cosine to 10%; ~2 s an iteration. The ablation
+  (`configs/winprob/no-cards.yml`, my call) is the same without the predictor's input, same
+  seeds. Held out: 800 games. The predictor saw only 6-player games; below 6 its input is off
+  its training (it still beats counting there, 2026-12-28), but the win model is trained on
+  what it gives at every size.
+- **Result:** to come.
+
 ## 2026-12-28 · card prediction at 6 players (ROADMAP 3.23, a side project): 0.24 bits a card better than counting
 
 - **The question (the user's):** how well can one player's information predict every card it

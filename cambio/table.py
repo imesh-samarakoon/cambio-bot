@@ -158,7 +158,7 @@ class Session:
             if self.win is not None:
                 from cambio.train.winprob import win_chances
 
-                win = win_chances(self.win, self.model, g, me)
+                win = win_chances(self.win, g, me)
         known = g.mem[me]
         sel = {g.sel, g.sel2} if mine else set()
         seats = []

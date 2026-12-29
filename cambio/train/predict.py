@@ -26,7 +26,7 @@ import math
 import random
 import time
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from multiprocessing import get_context
 from pathlib import Path
 
@@ -63,7 +63,7 @@ class PredictConfig:
     name: str = "predict"
     rules: str = "standard"
     rules_overrides: dict = field(default_factory=dict)
-    players: int = 6
+    players: int | list[int] = 6  # a list: each game's size drawn from it
     agents: list[str] = field(default_factory=lambda: ["careful"])  # each seat: one, at random
     memory: int | None = None
     net: dict = field(default_factory=lambda: {"d_model": 128, "layers": 4, "heads": 4,
@@ -131,7 +131,7 @@ class Recorder(Agent):
         self.keep = keep
         self.rng = random.Random(seed)
         self.history = any(getattr(a, "history", False) for row in seat_agents for a in row)
-        self.views, self.cards, self.count = [], [], []
+        self.views, self.cards, self.count, self.where = [], [], [], []
 
     def bind(self, games):
         self.games = games
@@ -147,6 +147,7 @@ class Recorder(Agent):
                     self.views.append(g.view(p, history=True))
                     self.cards.append(truth(g, p, self.values)[0])
                     self.count.append(counting(g, p))
+                    self.where.append((gi, p))
         out = [0] * len(views)
         groups: dict[int, tuple[Agent, list[int]]] = {}
         for i, (gi, seat) in enumerate(ctx):
@@ -161,20 +162,29 @@ class Recorder(Agent):
 
 def generate(task: dict) -> dict:
     """Play ``task["games"]`` games and return the kept rows as arrays (float16 inputs)."""
-    cfg = PredictConfig(**task["cfg"])
+    known = {f.name for f in fields(PredictConfig)}
+    cfg = PredictConfig(**{k: v for k, v in task["cfg"].items() if k in known})
     rules = load_rules(cfg.rules, **cfg.rules_overrides)
     rng = random.Random(task["seed"])
     pool = [make_agent(s, rules, seed=task["seed"] + i) for i, s in enumerate(cfg.agents)]
-    games = [Game(rules, cfg.players, seed=rng.getrandbits(48), memory=cfg.memory)
+    sizes = cfg.players if isinstance(cfg.players, list) else [cfg.players]
+    games = [Game(rules, rng.choice(sizes), seed=rng.getrandbits(48), memory=cfg.memory)
              for _ in range(task["games"])]
-    seats = [[rng.choice(pool) for _ in range(cfg.players)] for _ in games]
+    seats = [[rng.choice(pool) for _ in range(g.n)] for g in games]
     history = cfg.net.get("history", 6)
     rec = Recorder(seats, rules.values, history, task.get("keep", cfg.keep), task["seed"])
-    play(games, [[rec] * cfg.players for _ in games])
+    play(games, [[rec] * g.n for g in games])
     slots, glob, _, n = encode_batch(rec.views, rules.values, history=history)
+    # the outcome from each view's seat: win shares by relative seat (0 where absent)
+    shares = np.zeros((len(rec.views), A.MAX_SEATS), dtype=np.float32)
+    for i, (gi, p) in enumerate(rec.where):
+        g = games[gi]
+        for rs in range(g.n):
+            shares[i, rs] = g.shares[(p + rs) % g.n]
     return {"slots": slots.astype(np.float16), "glob": glob.astype(np.float16),
             "n": n.astype(np.int8), "cards": np.stack(rec.cards).astype(np.int8),
-            "count": np.stack(rec.count).astype(np.float32)}
+            "count": np.stack(rec.count).astype(np.float32), "shares": shares,
+            "turn": np.array([v.turn for v in rec.views], dtype=np.int16)}
 
 
 def concat(parts: list[dict]) -> dict:
@@ -283,29 +293,62 @@ def _lr(cfg: PredictConfig, it: int) -> float:
     return cfg.lr * (cfg.min_lr_frac + (1 - cfg.min_lr_frac) * 0.5 * (1 + math.cos(math.pi * t)))
 
 
-def train(cfg: PredictConfig, out_root: str = "runs", resume: str | None = None,
-          say=print) -> Path:
+class CardTask:
+    """What ``fit`` trains here: the belief card head, cross-entropy on every hidden card."""
+
+    kind = "predict"
+
+    def __init__(self, cfg: PredictConfig, rules, device):
+        self.prior, self.device = deck_prior(rules), device
+        self.history = cfg.net.get("history", 6)
+
+    def loss(self, model, b):
+        sel = hidden(b)
+        if not sel.any():
+            return None
+        lg = card_logits(model, b)[sel]
+        target = b["cards"][sel].long()
+        loss = torch.nn.functional.cross_entropy(lg, target)
+        m = int(sel.sum())
+        return loss, {"n": m, "loss": loss.item() * m,
+                      "hit": float((lg.argmax(-1) == target).float().sum())}
+
+    def summary(self, t: dict) -> dict:
+        n = max(t.get("n", 0), 1)
+        return {"loss": t.get("loss", 0) / n, "acc": t.get("hit", 0) / n, "cards": int(n)}
+
+    def evaluate(self, model, data) -> dict:
+        return evaluate(model, data, self.prior, self.device, self.history)
+
+    def line(self, rec: dict, ev: dict) -> str:
+        return (f"train {rec['loss']:.3f}  eval net {ev['net']:.3f} vs count {ev['count']:.3f} "
+                f"(prior {ev['prior']:.3f})  acc {ev['net_acc']:.1%} vs {ev['count_acc']:.1%}  "
+                f"ece {ev['ece']:.3f}")
+
+
+def fit(cfg: PredictConfig, model: CambioNet, task, out_root: str = "runs",
+        resume: str | None = None, say=print, device=None) -> Path:
+    """The supervised loop both the card predictor and the win model (``winprob``) train with:
+    workers play fresh games (``generate``) while the learner trains on the last batch; a fixed
+    held-out set scored by ``task.evaluate`` every ``eval_every`` iterations, then a checkpoint."""
     from cambio.stamp import stamp
 
     rules = load_rules(cfg.rules, **cfg.rules_overrides)
-    device = _device(cfg.device)
+    device = device or _device(cfg.device)
     out = Path(out_root) / cfg.name
     out.mkdir(parents=True, exist_ok=True)
-    torch.manual_seed(cfg.seed)
-    model = CambioNet(cfg.net_config()).to(device)
     model.trunk_rows = 1024
-    opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
+    params = [p for p in model.parameters() if p.requires_grad]
+    opt = torch.optim.AdamW(params, lr=cfg.lr, weight_decay=cfg.weight_decay)
     start = 0
     if resume:
         ck = torch.load(resume, map_location=device, weights_only=False)
         model.load_state_dict(ck["state"])
         opt.load_state_dict(ck["opt"])
         start = ck["iteration"]
-    s = stamp(rules, cfg.as_dict(), kind="predict")
+    s = stamp(rules, cfg.as_dict(), kind=task.kind)
     with open(out / "run.json", "a") as f:
         f.write(json.dumps(s) + "\n")
-    prior = deck_prior(rules)
-    history = cfg.net.get("history", 6)
     cdict = cfg.as_dict()
 
     ex = ProcessPoolExecutor(max_workers=cfg.workers, mp_context=get_context("spawn"),
@@ -321,7 +364,7 @@ def train(cfg: PredictConfig, out_root: str = "runs", resume: str | None = None,
         {"cfg": cdict, "seed": 10**9 + cfg.seed * 1000 + w, "games": -(-cfg.eval_games // 8)}
         for w in range(8)])))
     say(f"  {len(eval_set['n']):,} views, {int((eval_set['cards'] >= 0).sum()):,} cards; "
-        f"{sum(p.numel() for p in model.parameters()):,} parameters on {device}")
+        f"{sum(p.numel() for p in params):,} trained parameters on {device}")
     nxt = submit(start)
     try:
         with open(out / "metrics.jsonl", "a") as log:
@@ -334,35 +377,29 @@ def train(cfg: PredictConfig, out_root: str = "runs", resume: str | None = None,
                 for gr in opt.param_groups:
                     gr["lr"] = _lr(cfg, it)
                 perm = np.random.default_rng(it).permutation(len(data["n"]))
-                tot = cnt = hit = 0.0
+                tot: dict = {}
                 for s0 in range(0, len(perm), cfg.minibatch):
                     b = to_device(data, perm[s0: s0 + cfg.minibatch], device)
-                    sel = hidden(b)
-                    if not sel.any():
+                    got = task.loss(model, b)
+                    if got is None:
                         continue
-                    lg = card_logits(model, b)[sel]
-                    target = b["cards"][sel].long()
-                    loss = torch.nn.functional.cross_entropy(lg, target)
+                    loss, stats = got
                     opt.zero_grad(set_to_none=True)
                     loss.backward()
-                    torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                    torch.nn.utils.clip_grad_norm_(params, 1.0)
                     opt.step()
-                    m = int(sel.sum())
-                    tot += loss.item() * m
-                    cnt += m
-                    hit += float((lg.argmax(-1) == target).float().sum())
-                rec = {"iteration": it + 1, "loss": tot / max(cnt, 1), "acc": hit / max(cnt, 1),
-                       "views": len(perm), "cards": int(cnt), "lr": _lr(cfg, it),
-                       "wait_s": t_wait, "iter_s": time.perf_counter() - t0}
+                    for k, v in stats.items():
+                        tot[k] = tot.get(k, 0) + v
+                rec = {"iteration": it + 1, **task.summary(tot), "views": len(perm),
+                       "lr": _lr(cfg, it), "wait_s": t_wait, "iter_s": time.perf_counter() - t0}
                 done = it + 1
                 if done % cfg.eval_every == 0 or done == cfg.iterations:
-                    ev = evaluate(model, eval_set, prior, device, history)
+                    ev = task.evaluate(model, eval_set)
                     rec["eval"] = ev
-                    say(f"[{done}] train {rec['loss']:.3f}  eval net {ev['net']:.3f} vs count "
-                        f"{ev['count']:.3f} (prior {ev['prior']:.3f})  acc {ev['net_acc']:.1%} vs "
-                        f"{ev['count_acc']:.1%}  ece {ev['ece']:.3f}  {rec['iter_s']:.1f}s/iter")
+                    say(f"[{done}] {task.line(rec, ev)}  {rec['iter_s']:.1f}s/iter")
                     ck = {"config": model.config_dict(), "state": model.state_dict(),
-                          "opt": opt.state_dict(), "iteration": done, "predict": cdict, "stamp": s}
+                          "opt": opt.state_dict(), "iteration": done, task.kind: cdict,
+                          "stamp": s}
                     torch.save(ck, out / "latest.pt.part")
                     (out / "latest.pt.part").replace(out / "latest.pt")
                 log.write(json.dumps(rec) + "\n")
@@ -370,6 +407,15 @@ def train(cfg: PredictConfig, out_root: str = "runs", resume: str | None = None,
     finally:
         ex.shutdown(cancel_futures=True)
     return out
+
+
+def train(cfg: PredictConfig, out_root: str = "runs", resume: str | None = None,
+          say=print) -> Path:
+    rules = load_rules(cfg.rules, **cfg.rules_overrides)
+    device = _device(cfg.device)
+    torch.manual_seed(cfg.seed)
+    model = CambioNet(cfg.net_config()).to(device)
+    return fit(cfg, model, CardTask(cfg, rules, device), out_root, resume, say, device)
 
 
 def load(path, device="cpu") -> tuple[CambioNet, PredictConfig]:
