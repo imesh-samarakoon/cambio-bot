@@ -347,7 +347,7 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
       (careful 1124 under the new standard, 3,000 games, against 1153 under classic), you
       fitted against your opponent by `ladder.fit`.
 
-23. [ ] **How well can the cards be read?** (a side project, the user's call, 2026-12-28): a
+23. [x] **How well can the cards be read?** (a side project, the user's call, 2026-12-28): a
     network trained only to predict each hidden card's class (15: rank, kings red and black
     apart) from what one player knows (counting, every seat's move history, who looked at
     which card), at 6 players, where the most is revealed. Supervised on every hidden card of
@@ -356,7 +356,9 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
     every hidden position); the gap to counting is what behaviour gives away. `cambio predict
     train|eval|show` (`cambio/train/predict.py`, `configs/predict/base.yml`): 128x4, games by
     careful at every seat (my call: the 1v1 nets are off their training at 6 players, and
-    their rules are classic), 2,000 iterations of 256 games.
+    their rules are classic), 2,000 iterations of 256 games. **Done (PR #65):** 2.292 nats a
+    card vs counting 2.458 (0.24 bits; prior 2.696), 17.0% vs 14.6% accuracy; all of the gain on
+    cards someone has looked at; it reads black-king swaps and passes (docs/experiments.md).
 
 ## Phase 4: variations of optimal play
 

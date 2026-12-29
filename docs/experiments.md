@@ -5,7 +5,7 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
-## 2026-12-28 · card prediction at 6 players (ROADMAP 3.23, a side project)
+## 2026-12-28 · card prediction at 6 players (ROADMAP 3.23, a side project): 0.24 bits a card better than counting
 
 - **The question (the user's):** how well can one player's information predict every card it
   has not seen, as a probability over the 15 classes (red and black kings apart)?
@@ -18,7 +18,43 @@ config); `base` and `base-trial` predate it, and their commit is the one recorde
 - **Yardsticks** (a fixed held-out set of 400 games): the deck prior, 2.69 nats/card; exact
   counting (what that player has not seen), ~2.46. Scores are split by whose card it is and
   whether anyone has looked at it since it arrived.
-- **Result:** to come.
+- **Result** (`runs/predict-6p`, 2,000 iterations in 2.1 h; `cambio predict eval
+  runs/predict-6p/latest.pt`, 400 fresh games, 675k hidden cards):
+
+  | hidden card | cards | prior | counting | net | acc counting | acc net |
+  |---|---|---|---|---|---|---|
+  | all | 674,851 | 2.696 | 2.458 | **2.292** | 14.6% | **17.0%** |
+  | own, looked at (by someone else) | 3,258 | 2.642 | 2.470 | **1.789** | 9.8% | **34.1%** |
+  | own, unlooked | 23,925 | 2.681 | 2.645 | 2.640 | 8.5% | 9.6% |
+  | other's, looked at | 527,738 | 2.701 | 2.409 | **2.201** | 16.3% | 18.9% |
+  | other's, unlooked | 119,930 | 2.680 | 2.639 | 2.636 | 8.6% | 9.6% |
+
+  Nats per hidden card, lower is better. The net is 0.24 bits a card better than counting
+  (counting is 0.34 bits better than the prior), calibration error 0.006. It was still
+  improving slowly at the end (2.321 at 900 iterations, 2.295 at 1,750, 2.292 at 2,000), so
+  this is not the ceiling for this net or data.
+- **The gain is all on cards someone knows.** On cards nobody has looked at, the net and
+  counting agree (nothing has been given away about them). On a card someone has seen, what
+  they did next gives it away: keeping or throwing a card, swapping, slamming, calling. The
+  largest gain: your own unknown card after an opponent peeked at it (1.79 vs 2.47 nats, 34%
+  accuracy vs 10%).
+- **Black-king decisions** (an ad hoc check, the user's question: 1,500 more games, 1,292
+  decisions, careful's rule being "swap only for a lower card"; scored from the five other
+  seats, right after the decision):
+
+  | card after the decision | E[value] net | counting | true mean | nats net | counting |
+  |---|---|---|---|---|---|
+  | swap: the card the king user took | 2.98 | 5.06 | 2.64 | 2.075 | 2.399 |
+  | swap: the card the opponent got | 7.44 | 5.07 | 7.30 | 2.013 | 2.413 |
+  | pass: the king user's own card | 4.20 | 5.23 | 4.25 | 2.305 | 2.448 |
+  | pass: the card it looked at and left | 6.97 | 5.27 | 7.56 | 2.003 | 2.454 |
+
+  Counting cannot tell these apart (~5 for each); the net reads the decision and lands close
+  to the true mean on each card (before the decision: 2.19 and 2.27 nats on the two cards).
+- **Caveat:** the net learned how *careful* plays, whose rules are simple and readable; players
+  that hide what they know would give away less. Next ideas: a bigger net or longer run (still
+  improving), games by other players, and memory caps.
+
 
 ## 2026-12-27 · standard rules: anyone may slam anyone's card (the user's call)
 
