@@ -5,14 +5,36 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
-## 2026-12-30 · the win model at 2 to 8 players (ROADMAP 3.27)
+## 2026-12-30 · the win model at 2 to 8 players (ROADMAP 3.27): as good at 2-6, and 7-8 covered
 
 - **The question (the user's):** the 3.25 win model at every table size the table plays.
 - **Setup:** `configs/winprob/2to8.yml`: as `base.yml` (128 x 4, history 6, careful, keep
   0.25, 2,000 iterations of 256 games) but each game's size drawn uniformly from 2-8 and the
   card predictor input from `runs/predict-2to8` (3.26). No ablation this time: 3.25 found the
   predictor's input adds nothing measurable; it is kept as in 3.25.
-- **Result:** to come.
+- **Result:** 2,000 iterations, ~7.5 s an iteration (3.7x the 2-6 run: 1.6x the views an
+  iteration, and 7-8 player tables are longer rows); 4 h 48 m wall clock, with a pause while
+  the laptop slept. Held out, 2,100 fresh games, 300 at each size (`--players 2,...,8 --games
+  2100 --seed 7`, 187,628 views): who wins 1.620 nats vs chance 1.787; the favourite wins
+  39.9% vs 22.6%; calibration error 0.005. By size (who wins, nats vs chance; favourite wins):
+
+  | players | chance | net | favourite wins (chance) |
+  |---|---|---|---|
+  | 2 | 0.693 | 0.627 | 65.1% (53.2%) |
+  | 3 | 1.099 | 0.997 | 53.8% (38.3%) |
+  | 4 | 1.386 | 1.244 | 47.3% (29.6%) |
+  | 5 | 1.609 | 1.464 | 40.5% (24.3%) |
+  | 6 | 1.792 | 1.603 | 40.8% (21.6%) |
+  | 7 | 1.946 | 1.754 | 37.9% (19.4%) |
+  | 8 | 2.079 | 1.909 | 33.4% (17.4%) |
+
+  By round: 1.799 at round 1 (27.8%), 1.373 from round 4 (54.2%). On the 3.25 evaluation set
+  (2,000 games at 2-6, seed 7): 1.366 nats against `runs/winprob`'s 1.368, favourite 44.9% vs
+  44.7%, within 0.003 nats at every size.
+- **Reading:** spreading the games over 2-8 costs nothing at 2-6 and gives 7 and 8 players the
+  same shape: about 0.17-0.19 nats under chance, the favourite winning about twice as often as
+  chance, and the read sharpening round by round. `cambio table` now picks it by default and
+  shows win chances at every size.
 
 ## 2026-12-29 · card prediction at 2 to 8 players (ROADMAP 3.26): one net for every size, calibrated at all of them
 
