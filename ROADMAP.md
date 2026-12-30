@@ -388,6 +388,11 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
     (0.007 behind there): 2.322 vs 2.383 nats over 2-8 players (counting 2.490), 2 players
     2.341 vs 2.555; calibration error 0.003-0.010 at every size (predict-6p up to 0.050).
 
+27. [ ] **The win model at 2 to 8 players** (the user's call, 2026-12-30): 3.25 retrained at
+    every table size the table plays, reading the 2-8 player card predictor (3.26), so the
+    table shows win chances at 7 and 8 too. `configs/winprob/2to8.yml`; scored by table size
+    against chance and against `runs/winprob` at 2-6.
+
 ## Phase 4: variations of optimal play
 
 1. **Memory-cap sweep.** Train at caps ∞, 8, 6, 5, 4, 3, 2 (`configs/train/memory5.yml` is the template); plot strength against cap; mixed tables (capped vs uncapped).

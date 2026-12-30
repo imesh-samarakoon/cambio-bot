@@ -35,7 +35,9 @@ SUITS = "♥♦♣♠"
 # the card predictor "auto" picks: the first that exists (2-8 players since 2026-12-29)
 PREDICTORS = ("runs/predict-2to8/latest.pt", "runs/predict-6p/latest.pt")
 PREDICTOR = "auto"
-WINPROB = "runs/winprob/latest.pt"
+# the win model "auto" picks: the first that exists (2-8 players since 2026-12-30)
+WINPROBS = ("runs/winprob-2to8/latest.pt", "runs/winprob/latest.pt")
+WINPROB = "auto"
 # where each seat sits, by how many seats after you it plays (play goes clockwise)
 # each seat's place on the page, clockwise from the human at the bottom
 AREAS = {2: ["b", "t"], 3: ["b", "tl", "tr"], 4: ["bl", "tl", "tr", "br"],
@@ -80,6 +82,8 @@ class Session:
 
             self.model, pcfg = predict.load(predictor)
             self.history = pcfg.net.get("history", 6)
+        if winprob == "auto":
+            winprob = next((p for p in WINPROBS if Path(p).exists()), None)
         if winprob and Path(winprob).exists():
             from cambio.train import winprob as W
 
