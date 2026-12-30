@@ -393,7 +393,12 @@ def cmd_winprob(args):
         W.train(cfg, resume=args.resume)
     else:
         players = [int(x) for x in args.players.split(",")] if args.players else None
-        print(W.report(W.eval_checkpoint(args.target, args.games, args.seed, players=players)))
+        if args.action == "call":
+            print(W.report_at_call(W.eval_at_call(args.target, args.games, args.seed,
+                                                  players=players)))
+        else:
+            print(W.report(W.eval_checkpoint(args.target, args.games, args.seed,
+                                             players=players)))
 
 
 def cmd_plot(args):
@@ -522,8 +527,9 @@ def main(argv=None):
 
     wp = sub.add_parser("winprob", help="win model (3.25): train a net that predicts each "
                         "player's chance of winning from what one player knows, or score one")
-    wp.add_argument("action", choices=["train", "eval"])
-    wp.add_argument("target", nargs="?", help="eval: a checkpoint")
+    wp.add_argument("action", choices=["train", "eval", "call"])
+    wp.add_argument("target", nargs="?", help="eval/call: a checkpoint (call: scored only at "
+                    "the moment Cambio is called)")
     wp.add_argument("--config", default="configs/winprob/base.yml")
     wp.add_argument("--name")
     wp.add_argument("--iterations", type=int)

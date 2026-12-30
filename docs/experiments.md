@@ -5,6 +5,34 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-30 · the win model at the moment Cambio is called (ROADMAP 3.28)
+
+- **The question (the user's):** how often is the win model's favourite right at the call?
+- **Setup:** `cambio winprob call runs/winprob-2to8/latest.pt --players 2,3,4,5,6,7,8 --games
+  4200 --seed 7`: fresh games by careful, 600 at each size; once a game, at the first decision
+  after the call, every player's view (`generate(at_call=True)`); a pick is right when its
+  share is the best (a tie counts). Yardsticks: chance (a random seat) and always picking the
+  caller. 20,863 views.
+- **Result** (how often the pick wins; net's P(caller) is its mean chance for the caller):
+
+  | view | chance | the caller | **net's favourite** | net picks the caller | net's P(caller) |
+  |---|---|---|---|---|---|
+  | the caller's own | 29.0% | 57.0% | **61.4%** | 71.9% | 53.6% |
+  | the others' | 23.5% | 50.6% | **53.9%** | 78.0% | 45.0% |
+  | all | 24.6% | 51.9% | **55.4%** | 76.7% | 46.8% |
+
+  All views by size (chance / caller / net): 2 players 53.0 / 81.8 / 84.8%; 3: 37.5 / 69.5 /
+  72.5%; 4: 28.8 / 59.3 / 63.6%; 5: 24.7 / 51.5 / 55.8%; 6: 21.2 / 49.6 / 51.7%; 7: 19.3 /
+  43.1 / 48.5%; 8: 17.1 / 43.2 / 45.5%. The caller's own view beats the others' at most sizes
+  (it knows its own cards; 7 players: 51.1% against 48.1%).
+- **Reading:** at the call the favourite wins 55% of the time, over twice chance, but most of
+  that is knowing who called: careful's caller wins 52% of the time, and the net picks the
+  caller 77% of the time. Its own edge over "the caller wins" is 3.5 points (4.4 from the
+  caller's own seat), largest at 7 players (5.4). It also gives the caller less than they
+  earn: 46.8% on average against the 51.9% they win. It is trained on every moment of a game,
+  and the call is one moment in a game's tens, so this moment is calibrated less well than
+  the whole (0.005).
+
 ## 2026-12-30 · the win model at 2 to 8 players (ROADMAP 3.27): as good at 2-6, and 7-8 covered
 
 - **The question (the user's):** the 3.25 win model at every table size the table plays.

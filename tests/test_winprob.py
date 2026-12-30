@@ -80,3 +80,17 @@ def test_tiny_training_run_and_the_table_shows_win_chances(tmp_path):
     s.new(8)  # trained at 2-6: no chances at 8 rather than a guess
     st = s.state()
     assert not st["winmodel"] and all("win" not in se for se in st["seats"])
+
+
+def test_at_call_rows_are_every_players_view_once_a_game():
+    cfg = W.WinConfig(net=NET, predictor=None, players=[3])
+    d = P.generate({"cfg": cfg.as_dict(), "seed": 4, "games": 6, "at_call": True})
+    called = int((d["caller"] == 0).sum())          # one caller's view per game with a call
+    assert called > 0 and len(d["n"]) == 3 * called
+    assert (d["caller"] >= 0).all() and set(d["caller"].tolist()) == {0, 1, 2}
+    win = W.Win(CambioNet(cfg.net_config()), cfg, None)
+    m = W.at_call(win, d, "cpu")
+    allv = m["by"][("all views", None)]
+    assert m["games"] == called and allv["views"] == len(d["n"])
+    assert 1 / 3 <= allv["chance"] < 1 and 0 <= allv["net"] <= 1   # ties: more than one winner
+    assert "net picks caller" in W.report_at_call(m)

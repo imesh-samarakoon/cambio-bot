@@ -35,7 +35,7 @@ make sweep     # ROADMAP 3.7 in the background (scripts/sweep.sh; resumable); sw
 .venv/bin/cambio human [--opponent careful] [--probs]          # play it yourself; record + Elo in runs/human/
 .venv/bin/cambio predict train [--config configs/predict/2to8.yml]  # card predictor (3.23, 3.26); eval|show CKPT
 .venv/bin/cambio table [--players 4] [--probs]                   # play 2-8 players in the browser
-.venv/bin/cambio winprob train [--config configs/winprob/2to8.yml]  # win model (3.25, 3.27); eval CKPT
+.venv/bin/cambio winprob train [--config configs/winprob/2to8.yml]  # win model (3.25, 3.27); eval|call CKPT
 ```
 
 Single test: `.venv/bin/python -m pytest tests/test_engine.py::test_name -q`.
