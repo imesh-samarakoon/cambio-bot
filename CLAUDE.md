@@ -35,7 +35,7 @@ make sweep     # ROADMAP 3.7 in the background (scripts/sweep.sh; resumable); sw
 .venv/bin/cambio human [--opponent careful] [--probs]          # play it yourself; record + Elo in runs/human/
 .venv/bin/cambio predict train [--config configs/predict/2to8.yml]  # card predictor (3.23, 3.26); eval|show CKPT
 .venv/bin/cambio table [--players 4] [--probs]                   # play 2-8 players in the browser
-.venv/bin/cambio winprob train [--config configs/winprob/base.yml]  # win model (3.25); eval CKPT
+.venv/bin/cambio winprob train [--config configs/winprob/2to8.yml]  # win model (3.25, 3.27); eval CKPT
 ```
 
 Single test: `.venv/bin/python -m pytest tests/test_engine.py::test_name -q`.
@@ -107,8 +107,8 @@ New rule ambiguity -> a knob in `Rules`, a line in docs/rules.md's assumptions t
 - `train/winprob.py`: `cambio winprob` (3.25): a `CambioNet` whose value head is trained,
   supervised on outcomes, to give each player's chance of winning from one player's View plus
   the card predictor's distributions (`card_probs` on the slot tokens; `predictor: null` without
-  them); 2-6 players, careful. Shares `predict.fit` (the loop) and `predict.generate` (the
-  data). `cambio table` shows its chances when `runs/winprob/latest.pt` exists.
+  them); 2-6 players (`base.yml`) or 2-8 (`2to8.yml`, 3.27), careful. Shares `predict.fit` (the loop) and `predict.generate` (the
+  data). `cambio table` shows its chances when `runs/winprob-2to8` or `runs/winprob` exists.
 - `stamp.py`: run metadata: `stamp(rules, config)` (git commit, `-dirty` if uncommitted, rules
   hash, observation layout, versions) in `runs/<name>/run.json` per start/resume and in every
   checkpoint; loading warns on other rules, refuses another observation layout.

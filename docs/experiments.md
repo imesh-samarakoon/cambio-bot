@@ -5,6 +5,15 @@ One entry per training run that informs a decision: config, commit, what changed
 Runs since ROADMAP 1.4 carry their own stamp (`cambio info runs/<name>`: commit, rules hash,
 config); `base` and `base-trial` predate it, and their commit is the one recorded below.
 
+## 2026-12-30 · the win model at 2 to 8 players (ROADMAP 3.27)
+
+- **The question (the user's):** the 3.25 win model at every table size the table plays.
+- **Setup:** `configs/winprob/2to8.yml`: as `base.yml` (128 x 4, history 6, careful, keep
+  0.25, 2,000 iterations of 256 games) but each game's size drawn uniformly from 2-8 and the
+  card predictor input from `runs/predict-2to8` (3.26). No ablation this time: 3.25 found the
+  predictor's input adds nothing measurable; it is kept as in 3.25.
+- **Result:** to come.
+
 ## 2026-12-29 · card prediction at 2 to 8 players (ROADMAP 3.26): one net for every size, calibrated at all of them
 
 - **The question (the user's):** one card predictor for any table size, steadier than the

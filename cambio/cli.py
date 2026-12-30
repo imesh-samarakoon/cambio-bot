@@ -473,8 +473,9 @@ def main(argv=None):
     tb.add_argument("--predictor", default="auto",
                     help="card predictor checkpoint (auto: runs/predict-2to8, else "
                     "runs/predict-6p; missing: card counting)")
-    tb.add_argument("--winprob", default="runs/winprob/latest.pt",
-                    help="win model checkpoint (missing: no win chances)")
+    tb.add_argument("--winprob", default="auto",
+                    help="win model checkpoint (auto: runs/winprob-2to8, else runs/winprob; "
+                    "missing: no win chances)")
     tb.add_argument("--port", type=int, default=8765)
     tb.add_argument("--seed", type=int)
     tb.add_argument("--no-browser", action="store_true")
