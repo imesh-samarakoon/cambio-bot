@@ -216,6 +216,60 @@ def eval_checkpoint(path, games: int = 400, seed: int = 12345, device: str = "au
     return evaluate(win, data, device)
 
 
+VIEWS = ("caller's view", "others' views", "all views")
+
+
+@torch.no_grad()
+def at_call(win: Win, data: dict, device, chunk: int = 2048) -> dict:
+    """On rows recorded at the call (``generate(at_call=True)``): how often the net's favourite
+    wins, against chance and against always picking the caller, from the caller's own view,
+    the others' and all, by table size. A hit is a pick whose share is the best (a tie counts)."""
+    win.model.eval()
+    probs = []
+    for s in range(0, len(data["n"]), chunk):
+        b = P.to_device(data, slice(s, s + chunk), device)
+        probs.append(torch.softmax(win.logits(b), -1).cpu().numpy())
+    p = np.concatenate(probs)
+    sh, n, caller = data["shares"], data["n"].astype(int), data["caller"].astype(int)
+    rows = np.arange(len(n))
+    best = sh.max(1)
+    fav = p.argmax(1)
+    hit = {"net": sh[rows, fav] == best, "caller": sh[rows, caller] == best,
+           "chance": (sh > 0).sum(1) / n, "picks_caller": fav == caller,
+           "p_caller": p[rows, caller]}
+    view = {VIEWS[0]: caller == 0, VIEWS[1]: caller != 0, VIEWS[2]: np.ones_like(n, bool)}
+    out = {"games": int((caller == 0).sum()), "by": {}}
+    for vname, vm in view.items():
+        for size in [None, *sorted(set(n.tolist()))]:
+            m = vm & (n == size) if size else vm
+            if m.any():
+                out["by"][(vname, size)] = {"views": int(m.sum()),
+                                            **{k: float(v[m].mean()) for k, v in hit.items()}}
+    return out
+
+
+def eval_at_call(path, games: int = 1400, seed: int = 12345, device: str = "auto",
+                 players: list[int] | None = None) -> dict:
+    device = _device(device)
+    win = load(path, device)
+    cfg = win.cfg
+    if players:
+        cfg.players = players
+    data = P.generate({"cfg": cfg.as_dict(), "seed": seed, "games": games, "at_call": True})
+    return at_call(win, data, device)
+
+
+def report_at_call(m: dict) -> str:
+    lines = [f"at the call ({m['games']:,} games with a call): how often each pick wins",
+             f"{'':28} {'views':>7} {'chance':>7} {'caller':>7} {'net':>7}   "
+             f"{'net picks caller':>16} {'P(caller)':>9}"]
+    for (vname, size), d in m["by"].items():
+        name = f"{vname}, {size} players" if size else vname
+        lines.append(f"{name:28} {d['views']:>7,} {d['chance']:>7.1%} {d['caller']:>7.1%} "
+                     f"{d['net']:>7.1%}   {d['picks_caller']:>16.1%} {d['p_caller']:>9.1%}")
+    return "\n".join(lines)
+
+
 def win_chances(win: Win, g: Game, p: int) -> np.ndarray:
     """Each seat's chance of winning (by absolute seat), from seat p's knowledge only."""
     slots, glob, _, n = encode_batch([g.view(p, history=True)], g.rules.values,

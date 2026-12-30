@@ -124,14 +124,19 @@ class Recorder(Agent):
 
     name = "recorder"
 
-    def __init__(self, seat_agents: list[list[Agent]], values, history, keep: float, seed: int):
+    def __init__(self, seat_agents: list[list[Agent]], values, history, keep: float, seed: int,
+                 at_call: bool = False):
         self.seat_agents = seat_agents
+        # at_call: instead, every player's view once a game, at the first decision after
+        # Cambio is called (games with no call give no rows)
+        self.at_call, self.called = at_call, set()
         self.values = values
         self.hist = history
         self.keep = keep
         self.rng = random.Random(seed)
         self.history = any(getattr(a, "history", False) for row in seat_agents for a in row)
         self.views, self.cards, self.count, self.where = [], [], [], []
+        self.caller = []  # the caller's seat relative to each view's player (-1: none yet)
 
     def bind(self, games):
         self.games = games
@@ -142,12 +147,17 @@ class Recorder(Agent):
     def act_batch(self, views, ctx):
         for gi, _ in ctx:
             g = self.games[gi]
+            if self.at_call:
+                if g.caller < 0 or gi in self.called:
+                    continue
+                self.called.add(gi)
             for p in range(g.n):
-                if self.rng.random() < self.keep:
+                if self.at_call or self.rng.random() < self.keep:
                     self.views.append(g.view(p, history=True))
                     self.cards.append(truth(g, p, self.values)[0])
                     self.count.append(counting(g, p))
                     self.where.append((gi, p))
+                    self.caller.append(g.rel(g.caller, p) if g.caller >= 0 else -1)
         out = [0] * len(views)
         groups: dict[int, tuple[Agent, list[int]]] = {}
         for i, (gi, seat) in enumerate(ctx):
@@ -172,7 +182,8 @@ def generate(task: dict) -> dict:
              for _ in range(task["games"])]
     seats = [[rng.choice(pool) for _ in range(g.n)] for g in games]
     history = cfg.net.get("history", 6)
-    rec = Recorder(seats, rules.values, history, task.get("keep", cfg.keep), task["seed"])
+    rec = Recorder(seats, rules.values, history, task.get("keep", cfg.keep), task["seed"],
+                   at_call=task.get("at_call", False))
     play(games, [[rec] * g.n for g in games])
     slots, glob, _, n = encode_batch(rec.views, rules.values, history=history)
     # the outcome from each view's seat: win shares by relative seat (0 where absent)
@@ -184,7 +195,8 @@ def generate(task: dict) -> dict:
     return {"slots": slots.astype(np.float16), "glob": glob.astype(np.float16),
             "n": n.astype(np.int8), "cards": np.stack(rec.cards).astype(np.int8),
             "count": np.stack(rec.count).astype(np.float32), "shares": shares,
-            "turn": np.array([v.turn for v in rec.views], dtype=np.int16)}
+            "turn": np.array([v.turn for v in rec.views], dtype=np.int16),
+            "caller": np.array(rec.caller, dtype=np.int8)}
 
 
 def concat(parts: list[dict]) -> dict:

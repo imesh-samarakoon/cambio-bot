@@ -395,6 +395,12 @@ advantage is mostly noise. In order, after 3.17 says how much noise matters:
     1.787 over 2-8 (favourite wins 39.9% vs 22.6%; at 8 players 33.4% vs 17.4%); at 2-6 the
     same as `runs/winprob` (1.366 vs 1.368).
 
+28. [x] **The win model at the call** (the user's call, 2026-12-30): `cambio winprob call
+    CKPT` scores the favourite only at the moment Cambio is called, from every player's view,
+    against chance and against "the caller wins". 2-8 players: 55.4% (chance 24.6%, the
+    caller 51.9%); from the caller's own view 61.4% (57.0%). It gives the caller 46.8% on
+    average against the 51.9% they win (docs/experiments.md).
+
 ## Phase 4: variations of optimal play
 
 1. **Memory-cap sweep.** Train at caps ∞, 8, 6, 5, 4, 3, 2 (`configs/train/memory5.yml` is the template); plot strength against cap; mixed tables (capped vs uncapped).
